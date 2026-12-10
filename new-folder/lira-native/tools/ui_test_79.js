@@ -13,7 +13,7 @@ await E(`(function(){var D=86400000,n=Date.now();S.currencies=[{id:'AZN',name:'�
  S.ops.push({id:'xch',type:'exchange',currency:'AZN',amount:170,to:'USD',cross:1/1.7,received:100,date:n-3*D});
  S.goals=[{id:'g1',title:'Отпуск',target:1000,currency:'AZN',mode:'reserved',allocations:{AZN:300}}];S.ops.push({id:'fnd',type:'fund',currency:'AZN',amount:300,goal:'g1',note:'Отпуск',date:n-4*D});
  S.limits={total:{amount:500,currency:'AZN',period:'month',updated:n},byCat:{}};save();render()})()`);
-ok(await E("v8Version")==='7.6.0','version 7.6.0');
+ok(/^7\.6\.\d+$/.test(await E("v8Version")),'version 7.6.x: '+await E("v8Version"));
 ok(await pg.evaluate(()=>document.fonts.check('16px Onest')),'Onest font loaded from the app itself');
 ok(await pg.evaluate(()=>getComputedStyle(document.body).fontFamily.startsWith('Onest')),'body uses Onest');
 const spent0=await E("v9Status(v9State().total,null).spent");
@@ -50,9 +50,11 @@ await pg.click('.toast-act');await pg.waitForTimeout(400);ok(await bal('AZN')===
 await E("S.goals=[];save()");await E("v79Delete('fnd')");await pg.waitForTimeout(300);ok((await pg.textContent('#toast')).includes('Цель уже удалена'),'deleted goal explained');
 await E("closeModal()");await pg.waitForTimeout(400);
 // redesign smoke
-await E("navigate('home')");await pg.waitForTimeout(400);const x0=await pg.evaluate(()=>document.querySelector('.nav-ind').style.transform);
-await E("navigate('habits')");await pg.waitForTimeout(700);const x1=await pg.evaluate(()=>document.querySelector('.nav-ind').style.transform);
-ok(x0&&x1&&x0!==x1,'nav highlight moves: '+x0+' -> '+x1);
+// bottom strip (7.5 style, restored in 7.6.1): every section, the current one is always in view
+ok(await pg.locator('#navigation .nav-item').count()===11,'strip has all 11 sections');
+for(const p of ['home','limits','plan','daily','notes','more','screen']){await E("navigate('"+p+"')");await pg.waitForTimeout(500);
+ ok(await pg.evaluate(()=>{const n=document.getElementById('navigation'),c=n.querySelector('[aria-current="page"]');if(!c)return false;const r=c.getBoundingClientRect(),nr=n.getBoundingClientRect();return r.left>=nr.left-1&&r.right<=nr.right+1}),'current strip item visible on '+p)}
+ok(await pg.locator('.subnav,.nav-ind').count()===0,'no 7.6.0 sub-tabs or lens');
 await E("navigate('home')");await pg.waitForTimeout(300);await pg.evaluate(()=>window.scrollTo(0,400));await pg.waitForTimeout(300);ok(await pg.evaluate(()=>document.querySelector('.topbar').classList.contains('scrolled')),'header becomes frosted on scroll');
 await pg.evaluate(()=>window.scrollTo(0,0));
 ok(dialogs.length===0,'no system dialogs');ok(errs.length===0,'no JS errors '+errs.join(' | '));
