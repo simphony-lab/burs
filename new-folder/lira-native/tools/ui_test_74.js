@@ -35,7 +35,7 @@ await pg.screenshot({path:out+'/1_more.png'});
 await pg.click('[data-action="stOpen"]');await pg.waitForTimeout(400);
 ok(await E("page")==='screen','screen page opened');
 ok(await pg.isVisible('.st-setup'),'setup card shown without permissions');
-ok(await E("document.querySelector('[data-page=\"more\"].nav-item').getAttribute('aria-current')")==='page','nav highlights Ещё');
+ok((await E("document.querySelector('.nav-item[aria-current=\"page\"]').textContent")).trim()==='Ещё','nav highlights Ещё');
 await pg.screenshot({path:out+'/2_setup.png',fullPage:true});
 await pg.click('[data-action="stPerm"][data-id="usage"]');await pg.waitForTimeout(2600);
 ok(await M("window.__st.calls.includes('openUsage')"),'usage settings requested');
