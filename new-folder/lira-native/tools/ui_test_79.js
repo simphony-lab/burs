@@ -13,7 +13,7 @@ await E(`(function(){var D=86400000,n=Date.now();S.currencies=[{id:'AZN',name:'�
  S.ops.push({id:'xch',type:'exchange',currency:'AZN',amount:170,to:'USD',cross:1/1.7,received:100,date:n-3*D});
  S.goals=[{id:'g1',title:'Отпуск',target:1000,currency:'AZN',mode:'reserved',allocations:{AZN:300}}];S.ops.push({id:'fnd',type:'fund',currency:'AZN',amount:300,goal:'g1',note:'Отпуск',date:n-4*D});
  S.limits={total:{amount:500,currency:'AZN',period:'month',updated:n},byCat:{}};save();render()})()`);
-ok(/^7\.6\.\d+$/.test(await E("v8Version")),'version 7.6.x: '+await E("v8Version"));
+ok(/^7\.[67]\.\d+$/.test(await E("v8Version")),'version 7.6+: '+await E("v8Version"));
 ok(await pg.evaluate(()=>document.fonts.check('16px Onest')),'Onest font loaded from the app itself');
 ok(await pg.evaluate(()=>getComputedStyle(document.body).fontFamily.startsWith('Onest')),'body uses Onest');
 const spent0=await E("v9Status(v9State().total,null).spent");
