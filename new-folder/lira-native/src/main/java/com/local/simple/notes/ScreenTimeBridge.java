@@ -38,7 +38,21 @@ public class ScreenTimeBridge {
     ScreenTimeBridge(Activity a) {
         app = a.getApplicationContext();
         activity = new WeakReference<Activity>(a);
+        // Read in advance, off the page's thread: these two take a while on a phone with many apps.
+        LiraBridge.IO.execute(new Runnable() {
+            @Override public void run() {
+                String list = readApps();
+                synchronized (ScreenTimeBridge.this) { appsAhead = list; }
+                usage();
+            }
+        });
     }
+
+    private String appsAhead;        // used once, then read again on request
+    private final Object usageLock = new Object(); // its own lock: the first scan must not hold up the settings
+    private UsageTracker tracker;    // kept, so a second look only reads what is new
+    private String config;           // the newest settings, possibly still on their way to the file
+    private String queued;
 
     @JavascriptInterface
     public String status() {
@@ -105,6 +119,15 @@ public class ScreenTimeBridge {
     /** Launchable apps except Lira: [{"p":package,"n":label}], sorted by label. */
     @JavascriptInterface
     public String apps() {
+        synchronized (this) {
+            String a = appsAhead;
+            appsAhead = null;
+            if (a != null) return a;
+        }
+        return readApps();
+    }
+
+    private String readApps() {
         try {
             PackageManager pm = app.getPackageManager();
             Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
@@ -145,9 +168,14 @@ public class ScreenTimeBridge {
     /** Milliseconds in front today per app: {"package":ms}. "{}" without usage access. */
     @JavascriptInterface
     public String usage() {
+        synchronized (usageLock) { return readUsage(); }
+    }
+
+    private String readUsage() {
         try {
             if (!ScreenTime.hasUsageAccess(app)) return "{}";
-            UsageTracker t = new UsageTracker((UsageStatsManager) app.getSystemService(Context.USAGE_STATS_SERVICE));
+            if (tracker == null) tracker = new UsageTracker((UsageStatsManager) app.getSystemService(Context.USAGE_STATS_SERVICE));
+            UsageTracker t = tracker;
             long now = System.currentTimeMillis();
             t.update(now);
             JSONObject o = new JSONObject();
@@ -173,6 +201,9 @@ public class ScreenTimeBridge {
 
     @JavascriptInterface
     public String getConfig() {
+        synchronized (this) {
+            if (config != null) return config;
+        }
         try {
             return ScreenTime.read(app);
         } catch (Throwable t) {
@@ -180,17 +211,42 @@ public class ScreenTimeBridge {
         }
     }
 
-    /** Saves the settings for the tracker and starts or stops it. */
+    /** Saves the settings for the tracker and starts or stops it. The disk is waited for on another thread. */
     @JavascriptInterface
     public boolean setConfig(String json) {
         try {
             new JSONObject(json);
-            ScreenTime.write(app, json);
-            ScreenTime.sync(app);
-            return true;
         } catch (Throwable t) {
             Log.w(ScreenTime.TAG, "setConfig", t);
             return false;
         }
+        synchronized (this) {
+            config = json;
+            boolean waiting = queued != null;
+            queued = json;
+            if (waiting) return true; // the write that is already due takes the newest text
+        }
+        LiraBridge.IO.execute(new Runnable() { @Override public void run() { store(2); } });
+        return true;
+    }
+
+    private void store(int tries) {
+        String json;
+        synchronized (this) {
+            json = queued;
+            queued = null;
+        }
+        if (json == null) return;
+        try {
+            ScreenTime.write(app, json);
+        } catch (Throwable t) {
+            Log.w(ScreenTime.TAG, "setConfig", t);
+            if (tries > 1) {
+                synchronized (this) { if (queued == null) queued = json; }
+                store(tries - 1);
+            }
+            return;
+        }
+        ScreenTime.sync(app);
     }
 }

@@ -13,10 +13,11 @@ const errs=[];pg.on('pageerror',e=>errs.push(e.message));pg.on('console',m=>{if(
 await pg.addInitScript(MOCK);await pg.route('https://notes.local/**',r=>r.fulfill({contentType:'text/html',body:html}));
 await pg.goto('https://notes.local/');await pg.waitForTimeout(900);
 const E=c=>pg.evaluate(c=>window.__ev(c),c),M=c=>pg.evaluate(c);let fails=0;const log=(...a)=>console.log(...a);const ok=(c,m)=>{if(!c){fails++;log('FAIL',m)}else log('ok  ',m)};
-const last=async()=>JSON.parse(await M("__st.configs[__st.configs.length-1]||'null'"));
+// 7.8 sends the settings about 0.4 s after the change, so wait until they are out
+const last=async()=>{for(let i=0;i<60&&await pg.evaluate(()=>!!window.__ev("typeof v83PushT!=='undefined'&&(v83PushT||v83PushForce)"));i++)await pg.waitForTimeout(50);await pg.waitForTimeout(550);return JSON.parse(await M("__st.configs[__st.configs.length-1]||'null'"))};
 const shot=async n=>{await pg.waitForTimeout(650);await pg.screenshot({path:out+'/'+n+'.png',fullPage:true})};
 let L=await last();ok(L&&L.island&&L.island.on===true&&L.island.idle===true,'island on by default in pushed config');ok(Array.isArray(L.tasks)&&Array.isArray(L.curfew),'tasks and curfew arrays pushed');
-ok(await E("v8Version")==='7.5.0','version 7.5.0');
+ok(/^7\.[5-9]\.\d+$/.test(await E("v8Version")),'version 7.5+: '+await E("v8Version"));
 // ---- tasks for the island + ticks from the island
 const today=await E("v6DateKey(Date.now())");const now=await E("v75Clock(Date.now())");
 await E(`(function(){var d=v7NewPlanDay('${today}',false);d.items.push({id:'tA',title:'Отчёт',time:'00:00',end:'23:59',note:'',status:'pending',createdAt:Date.now(),completedAt:null,fromRoutine:false});S.routines[v6Weekday(v6DateShift('${today}',1))].push({id:'rX',title:'Зарядка',start:'08:00',end:'08:30',description:''});save();render();stPush(true)})()`);
@@ -115,11 +116,11 @@ await pg.click(`[data-action="v7Toggle"][data-id="${tid}"]`);await pg.waitForTim
 // ---- modal close animation + logo glow + icon pack
 await E("navigate('more')");await pg.waitForTimeout(400);
 const filt=await E("getComputedStyle(document.querySelector('.about img')).filter");ok(!filt.includes('40, 110, 255'),'logo glow is not fixed blue: '+filt);
-ok((await pg.textContent('.about')).includes('7.5.0'),'about shows 7.5.0');
+ok((await pg.textContent('.about')).includes(await E("v8Version")),'about shows the version');
 await shot('11_more');
 await pg.click('[data-action="newcategory"]');await pg.waitForTimeout(400);ok(await E("v8CatIcons.length")>=60,'icon pack added: '+await E("v8CatIcons.length"));
 await shot('12_category_icons');
-await E("closeModal()");ok(await E("!!document.querySelector('.v75-ghost')"),'sheet closes with animation');await pg.waitForTimeout(400);ok(!(await E("!!document.querySelector('.v75-ghost')")),'ghost removed');
+await E("closeModal()");ok(await E("!document.querySelector('.v75-ghost')&&!!document.querySelector('.overlay')&&getComputedStyle(document.querySelector('.overlay .sheet')).animationName==='v83SheetOut'"),'sheet closes with animation, without a copy');await pg.waitForTimeout(500);ok(await E("!document.querySelector('.overlay .sheet')||getComputedStyle(document.querySelector('.overlay')).display==='none'||!document.querySelector('.overlay').offsetParent&&getComputedStyle(document.querySelector('.overlay')).visibility==='hidden'"),'sheet is gone');
 await E("navigate('home')");await pg.waitForTimeout(300);await shot('13_home');
 await E("navigate('habits')");await pg.waitForTimeout(500);await pg.screenshot({path:out+'/14_habits_top.png'});
 ok(errs.length===0,'no JS errors: '+errs.join(' | '));

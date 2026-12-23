@@ -25,13 +25,13 @@ async function open(html,opts={}){const ctx=await b.newContext(Object.assign({vi
  await pg.screenshot({path:out+'/3_done.png'});
  // tap works afterwards
  await pg.click('#navigation [data-page="wallets"]');await pg.waitForTimeout(400);ok(await pg.evaluate(()=>window.__ev('page'))==='wallets','strip responds after launch');
- ok(await pg.evaluate(()=>window.__ev('v8Version'))==='7.7.0','version 7.7.0');
- await pg.evaluate(()=>window.__ev("navigate('more')"));await pg.waitForTimeout(300);ok((await pg.textContent('#content')).includes('Лира 7.7.0'),'about card shows 7.7.0');
- // glass: in-page cards without live blur, overlays keep it
+ ok(/^7\.[7-9]\.\d+$/.test(await pg.evaluate(()=>window.__ev('v8Version'))),'version 7.7+');
+ await pg.evaluate(()=>window.__ev("navigate('more')"));await pg.waitForTimeout(300);ok((await pg.textContent('#content')).includes('Лира '+await pg.evaluate(()=>window.__ev('v8Version'))),'about card shows the version');
+ // 7.8: the glass is painted, nothing on screen asks for a live blur
  const bf=await pg.evaluate(()=>{const g=document.querySelector('#content .glass');const n=document.querySelector('.nav');return [g&&getComputedStyle(g).backdropFilter,getComputedStyle(n).backdropFilter]});
- ok(bf[0]==='saturate(1.7)','in-page glass card: colour step kept, live blur dropped ('+bf[0]+')');ok(/blur/.test(bf[1]),'bottom strip keeps its real blur ('+bf[1]+')');
+ ok(bf[0]==='none','in-page glass card: no live filter ('+bf[0]+')');ok(bf[1]==='none','bottom strip: no live filter ('+bf[1]+')');
  await pg.evaluate(()=>window.__ev("historyModal()"));await pg.waitForTimeout(500);
- ok(await pg.evaluate(()=>/blur/.test(getComputedStyle(document.querySelector('.sheet')).backdropFilter)&&/blur/.test(getComputedStyle(document.querySelector('.hist-tools')).backdropFilter)),'history sheet and its sticky toolbar keep the blur');
+ ok(await pg.evaluate(()=>['.sheet','.hist-tools'].every(q=>{const s=getComputedStyle(document.querySelector(q));return s.backdropFilter==='none'&&/^rgb\(/.test(s.backgroundColor)})),'history sheet and its sticky toolbar are solid, no live filter');
  await pg.evaluate(()=>window.__ev("closeModal()"));
  // speed-ups give identical results
  const eq=await pg.evaluate(()=>{const E=window.__ev;let bad=0,n=0;const zones=['Asia/Baku','Europe/Berlin','America/New_York','America/St_Johns','Australia/Lord_Howe'];

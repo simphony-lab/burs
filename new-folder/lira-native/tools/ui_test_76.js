@@ -14,7 +14,7 @@ await E(`(function(){if(!S.currencies.some(function(c){return c.id==='USD'}))S.c
  for(var i=0;i<40;i++)S.ops.push({id:'e'+i,type:'expense',currency:i%5?'AZN':'USD',amount:10+i,date:now-i*4*D,category:i%3?food:cart,note:i===3?'Кафе с друзьями':''});
  for(var j=0;j<6;j++)S.ops.push({id:'in'+j,type:'income',currency:'AZN',amount:1500,date:now-j*30*D,category:sal});
  S.ops.sort(function(a,b){return b.date-a.date});save();render()})()`);
-ok(await E("v8Version")==='7.5.1','version 7.5.1');
+ok(/^7\.[5-9]\.\d+$/.test(await E("v8Version")),'version 7.5+: '+await E("v8Version"));
 // ---- wallet breakdown rows open the category
 await E("navigate('wallets')");await pg.waitForTimeout(400);
 const rows=await pg.locator('.cat-row.v76-tap').count();ok(rows>=2,'category rows are tappable: '+rows);

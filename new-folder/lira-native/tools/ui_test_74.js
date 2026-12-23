@@ -24,7 +24,8 @@ async function open(native){const ctx=await b.newContext({viewport:{width:390,he
  await pg.goto('https://notes.local/');await pg.waitForTimeout(900);return {pg,errs,ctx}}
 const log=(...a)=>console.log(...a);let fails=0;const ok=(c,m)=>{if(!c){fails++;log('FAIL',m)}else log('ok  ',m)};
 let {pg,errs,ctx}=await open(true);const E=c=>pg.evaluate(c=>window.__ev(c),c);const M=c=>pg.evaluate(c);
-const last=async()=>JSON.parse(await M("window.__st.configs[window.__st.configs.length-1]||'null'"));
+// 7.8 sends the settings about 0.4 s after the change, so wait until they are out
+const last=async()=>{for(let i=0;i<60&&await pg.evaluate(()=>!!window.__ev("typeof v83PushT!=='undefined'&&(v83PushT||v83PushForce)"));i++)await pg.waitForTimeout(50);await pg.waitForTimeout(550);return JSON.parse(await M("window.__st.configs[window.__st.configs.length-1]||'null'"))};
 ok(await last()!==null,'config pushed on start');
 ok(JSON.stringify((await last()).limits)==='{}','no limits at first');
 ok(/^#[0-9a-f]{6}$/.test((await last()).accent),'accent pushed: '+(await last()).accent);
@@ -89,15 +90,11 @@ await pg.click('#stLimitDelete');await pg.waitForTimeout(400);
 ok(!(await last()).limits['org.telegram.messenger'],'delete pushed');
 ok(await pg.locator('.lim-row').count()===2,'two limits after delete');
 // settings
-await pg.click('[data-action="stToggle"][data-id="compact"]');await pg.waitForTimeout(200);
-ok((await last()).compact===false,'compact off pushed');ok(!(await pg.locator('.st-pill.anim').count()),'preview stops collapsing');
-await pg.click('[data-action="stPos"][data-id="1"]');await pg.waitForTimeout(200);
-ok((await last()).pos===1&&await pg.getAttribute('.st-pill','data-pos')==='1','position left');
-await pg.click('[data-action="stToggle"][data-id="enabled"]');await pg.waitForTimeout(200);
-ok((await last()).enabled===false&&await pg.isDisabled('[data-action="stToggle"][data-id="compact"]'),'master switch off disables others');
-await pg.click('[data-action="stToggle"][data-id="enabled"]');await pg.click('[data-action="stToggle"][data-id="compact"]');await pg.click('[data-action="stPos"][data-id="0"]');await pg.waitForTimeout(300);
-await pg.locator('.st-set').scrollIntoViewIfNeeded();await pg.waitForTimeout(500);await pg.screenshot({path:out+'/8_settings.png'});
-await pg.waitForTimeout(3200);await pg.screenshot({path:out+'/8b_settings_collapsed.png'});
+// (the pill's own "compact" and position switches went away with the island in 7.5)
+await pg.click('[data-action="stToggle"][data-id="enabled"]');
+ok((await last()).enabled===false,'master switch off pushed');
+await pg.click('[data-action="stToggle"][data-id="enabled"]');ok((await last()).enabled===true,'master switch back on');
+await pg.locator('.st-set').first().scrollIntoViewIfNeeded();await pg.waitForTimeout(500);await pg.screenshot({path:out+'/8_settings.png'});
 // theme change pushes accent
 const acc=(await last()).accent;await E("setTheme('amethyst');save();render()");await pg.waitForTimeout(200);
 ok((await last()).accent!==acc,'theme accent pushed '+acc+' -> '+(await last()).accent);
@@ -109,7 +106,7 @@ ok(saved.screenTime&&saved.screenTime.limits['com.google.android.youtube']===30,
 ok(saved.ops&&saved.currencies,'finance data intact');
 // back
 await pg.click('.st-back');await pg.waitForTimeout(200);ok(await E("page")==='more','back to Настройки');
-ok((await pg.textContent('[data-action="stOpen"] small')).includes('Лимиты для 2 приложений'),'entry shows count');
+ok((await pg.textContent('[data-action="stOpen"] small')).includes('лимиты для 2 приложений'),'entry shows count');
 // reload: limits restored and pushed again
 const n=await M("window.__st.configs.length");await pg.reload();await pg.waitForTimeout(900);
 ok(JSON.parse(await M("window.__st.configs[window.__st.configs.length-1]")).limits['com.zhiliaoapp.musically']===30,'pushed after restart');
@@ -118,7 +115,7 @@ await ctx.close();
 // without the Android bridge (old WebView / browser)
 ({pg,errs,ctx}=await open(false));
 await pg.evaluate(()=>window.__ev("navigate('screen')"));await pg.waitForTimeout(300);
-ok((await pg.textContent('#content')).includes('работает в приложении Лира'),'no-bridge message');
+ok((await pg.textContent('#content')).includes('работают в приложении Лира'),'no-bridge message');
 ok(errs.length===0,'no JS errors without bridge: '+errs.join(' | '));
 await pg.screenshot({path:out+'/10_nobridge.png'});
 await b.close();log(fails?fails+' FAILED':'ALL PASSED');process.exit(fails?1:0)})();

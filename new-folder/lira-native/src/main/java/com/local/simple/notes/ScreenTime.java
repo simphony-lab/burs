@@ -52,6 +52,7 @@ public final class ScreenTime {
         } catch (Throwable t) {
             Log.w(TAG, "bridge", t);
         }
+        LiraShell.prepare(activity, web);
         try {
             final Context app = activity.getApplicationContext();
             new Thread(new Runnable() {

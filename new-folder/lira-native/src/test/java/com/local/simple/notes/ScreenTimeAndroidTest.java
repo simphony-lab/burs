@@ -171,16 +171,24 @@ public class ScreenTimeAndroidTest {
         event("com.google.android.youtube", "Main", UsageEvents.Event.MOVE_TO_FOREGROUND, now - 120_000);
         event("com.google.android.youtube", "Main", UsageEvents.Event.MOVE_TO_BACKGROUND, now - 60_000);
         event("org.telegram.messenger", "Chat", UsageEvents.Event.MOVE_TO_FOREGROUND, now - 30_000);
+        b = bridge(); // the bridge looks once when the app starts, and then only reads what is new
+        LiraBridge.IO.submit(new Runnable() { @Override public void run() {} }).get();
         JSONObject u = new JSONObject(b.usage());
         assertEquals(60_000, u.getLong("com.google.android.youtube"));
         long tg = u.getLong("org.telegram.messenger");
         assertTrue("telegram " + tg, tg >= 30_000 && tg < 40_000);
+        // an event the system writes down two seconds late is still counted by the next look
+        event("org.telegram.messenger", "Chat", UsageEvents.Event.MOVE_TO_BACKGROUND, now - 2_000);
+        u = new JSONObject(b.usage());
+        assertEquals(28_000, u.getLong("org.telegram.messenger"));
+        assertEquals(60_000, u.getLong("com.google.android.youtube"));
     }
 
     @Test public void setConfigWritesFileAndStartsOrStopsService() throws Exception {
         ScreenTimeBridge b = bridge();
         grant(true, true);
         assertTrue(b.setConfig("{\"limits\":{\"com.google.android.youtube\":30}}"));
+        LiraBridge.IO.submit(new Runnable() { @Override public void run() {} }).get();
         assertTrue(new File(app.getFilesDir(), ScreenTime.FILE).isFile());
         assertEquals("{\"limits\":{\"com.google.android.youtube\":30}}", b.getConfig());
         Intent i = shadowOf(app).getNextStartedService();
@@ -189,12 +197,14 @@ public class ScreenTimeAndroidTest {
         assertFalse(b.setConfig("{broken"));
         // Without limits the service is stopped, not started.
         assertTrue(b.setConfig("{\"limits\":{}}"));
+        LiraBridge.IO.submit(new Runnable() { @Override public void run() {} }).get();
         assertNull(shadowOf(app).getNextStartedService());
         Intent stopped = shadowOf(app).getNextStoppedService();
         assertNotNull(stopped);
         // Without permissions it is not started either.
         grant(false, true);
         assertTrue(b.setConfig("{\"limits\":{\"com.google.android.youtube\":30}}"));
+        LiraBridge.IO.submit(new Runnable() { @Override public void run() {} }).get();
         assertNull(shadowOf(app).getNextStartedService());
     }
 
