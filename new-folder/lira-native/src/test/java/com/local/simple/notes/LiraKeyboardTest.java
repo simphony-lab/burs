@@ -154,6 +154,21 @@ public class LiraKeyboardTest {
         for (float y = k.popForTest() + 37 * d; y < k.viewHeight(); y += 7 * d) for (float x = 1; x < 393 * d; x += 9 * d) assertNotNull(k.at(x, y));
     }
 
+    @Test public void globeComesBeforeTheComma() {
+        for (int page = 0; page < 3; page++) {
+            float sym = key(page == 0 ? LiraKeyboard.SYM : LiraKeyboard.ABC, null).hit.centerX(), globe = key(LiraKeyboard.LANG, null).hit.centerX();
+            float comma = ch(",").hit.centerX(), space = key(LiraKeyboard.SPACE, null).hit.centerX();
+            assertTrue("page " + page, sym < globe && globe < comma && comma < space);
+            if (page < 2) tap(key(page == 0 ? LiraKeyboard.SYM : LiraKeyboard.SYM2, null));
+        }
+        tap(key(LiraKeyboard.ABC, null)); said();
+        tap(ch(",")); assertEquals("t(\",\")", said());
+        LiraKeyboard.Key c = ch(",");
+        ev(MotionEvent.ACTION_DOWN, c.hit.centerX(), c.hit.centerY()); idle(400); ev(MotionEvent.ACTION_UP, c.hit.centerX(), c.hit.centerY());
+        assertEquals("t(\";\")", said());
+        tap(key(LiraKeyboard.LANG, null)); tap(ch("q")); assertEquals("t(\"q\")", said());
+    }
+
     @Test public void remembersOnlyTheLanguage() throws Exception {
         tap(ch("п")); tap(key(LiraKeyboard.LANG, null));
         Application app = RuntimeEnvironment.getApplication();

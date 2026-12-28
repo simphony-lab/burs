@@ -229,8 +229,8 @@ public class LiraKeyboard extends View {
         y += row;
         float u = w / 10;
         add(new Key(page == PAGE_ABC ? SYM : ABC, page == PAGE_ABC ? "?123" : ru ? "АБВ" : "ABC"), x, y, u * 1.5f, row);
-        add(new Key(CHAR, ","), x + u * 1.5f, y, u, row);
-        add(new Key(LANG, ""), x + u * 2.5f, y, u, row);
+        add(new Key(LANG, ""), x + u * 1.5f, y, u, row);
+        add(new Key(CHAR, ","), x + u * 2.5f, y, u, row);
         add(new Key(SPACE, " "), x + u * 3.5f, y, u * 4, row);
         add(new Key(CHAR, "."), x + u * 7.5f, y, u, row);
         add(new Key(ENTER, ""), x + u * 8.5f, y, u * 1.5f, row);
