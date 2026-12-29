@@ -58,7 +58,7 @@ def vf(scene, lut):
             f"unsharp=5:5:0.45:5:5:0,format=gbrp,split[a][b];"
             f"[b]curves=all='0/0 0.62/0 0.85/0.45 1/1',scale=320:180:flags=area,gblur=sigma=7,scale={W}:{H}:flags=bilinear,format=gbrp[g];"
             f"[a][g]blend=all_mode=screen:all_opacity={bloom},lut3d={lut}:interp=tetrahedral,"
-            f"vignette=angle=0.33:mode=forward,noise=alls=5:allf=t+u,format=yuv420p[v]")
+            f"vignette=angle=0.33:mode=forward,noise=alls=4:allf=t+u,format=yuv420p[v]")
 
 
 def pieces(scene):
@@ -86,7 +86,7 @@ def run(cmd):
         raise RuntimeError(r.stderr[-1500:])
 
 
-ENC = ["-c:v", "libx264", "-preset", "medium", "-crf", "17", "-pix_fmt", "yuv420p", "-r", str(FPS), "-video_track_timescale", "12288"]
+ENC = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "13", "-pix_fmt", "yuv420p", "-r", str(FPS), "-video_track_timescale", "12288"]
 
 
 def do_part(args):
@@ -150,8 +150,16 @@ def main():
         parts = [f"{tmp}/t.mp4"] + parts + [f"{tmp}/e.mp4"]
     open(f"{tmp}/all.txt", "w").write("".join(f"file '{p}'\n" for p in parts))
     snd_in = ["-i", snd] if snd != "-" else []
-    run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", f"{tmp}/all.txt", *snd_in, "-c:v", "copy",
-         *(["-c:a", "aac", "-b:a", "224k", "-shortest"] if snd_in else []), "-movflags", "+faststart", out])
+    src = ["-f", "concat", "-safe", "0", "-i", f"{tmp}/all.txt"]
+    sec = float(subprocess.run(["ffprobe", "-v", "error", *src, "-show_entries", "format=duration", "-of", "csv=p=0"], capture_output=True, text=True).stdout or 0)
+    if not sec:
+        sec = sum(j[4] for j in jobs) / FPS + (TITLE + ENDCARD if "--scenes" not in sys.argv else 0)
+    rate = int(min(12000, (float(os.environ.get("LM_MB", "93")) * 8192 - 200 * sec) / sec))      # the file must stay under 100 MB
+    v = ["-c:v", "libx264", "-preset", "slow", "-tune", "film", "-b:v", f"{rate}k", "-maxrate", f"{rate * 3}k", "-bufsize", f"{rate * 4}k", "-pix_fmt",
+         "yuv420p", "-passlogfile", f"{tmp}/pass"]
+    run(["ffmpeg", "-v", "error", "-y", *src, "-an", *v, "-pass", "1", "-f", "null", "-"])
+    run(["ffmpeg", "-v", "error", "-y", *src, *snd_in, *v, "-pass", "2", *(["-c:a", "aac", "-b:a", "192k"] if snd_in else []),
+         "-movflags", "+faststart", out])
     print("DONE", out, os.path.getsize(out) // 1024, "KB")
 
 
