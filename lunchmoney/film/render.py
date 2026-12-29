@@ -1,0 +1,193 @@
+"""Renders frames of the film.
+
+    python render.py <scene> <f0> <f1> <out_dir>          final quality, frames f0..f1 (1-based, all inside one shot)
+    python render.py <scene> preview <out.jpg> [per_shot] contact sheet: a few low-res frames of every shot
+"""
+import math
+import os
+import sys
+import time
+
+import bpy
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import film as F  # noqa: E402
+
+RES = tuple(int(x) for x in os.environ.get("RES", "1280x720").split("x"))
+SPP = int(os.environ.get("SPP", "12"))
+
+
+def setup(scene, res, spp, final=True):
+    sc = bpy.context.scene
+    r, c = sc.render, sc.cycles
+    r.engine = "CYCLES"
+    r.resolution_x, r.resolution_y = res
+    r.resolution_percentage = 100
+    r.use_persistent_data = True
+    c.device = "CPU"
+    c.samples = spp
+    c.use_adaptive_sampling = True
+    c.adaptive_threshold = 0.04 if final else 0.08
+    c.adaptive_min_samples = 7 if final else 0
+    c.use_light_tree = False
+    c.use_denoising = True
+    c.denoiser = "OPENIMAGEDENOISE"
+    c.denoising_input_passes = "RGB_ALBEDO_NORMAL"
+    c.denoising_prefilter = "FAST"
+    c.max_bounces, c.diffuse_bounces, c.glossy_bounces, c.transmission_bounces = 4, 3, 2, 3
+    c.transparent_max_bounces = 10
+    c.sample_clamp_indirect, c.sample_clamp_direct = 3.0, 12.0
+    c.caustics_reflective = c.caustics_refractive = False
+    c.blur_glossy = 1.0
+    c.seed = 7
+    c.use_animated_seed = False
+    r.hair_type = "STRAND" if hasattr(r, "hair_type") else r.hair_type
+    if os.environ.get("LM_THREADS"):
+        r.threads_mode = "FIXED"
+        r.threads = int(os.environ["LM_THREADS"])
+    if final:
+        r.use_motion_blur = True
+        r.motion_blur_shutter = 0.42
+    v = sc.view_settings
+    v.view_transform = "AgX"
+    v.look = "AgX - Medium High Contrast"
+    v.exposure = {"s1": 0.10, "s2": 0.35, "s4": 0.35, "s3": 0.30, "s5": 0.30}[scene]
+    if os.environ.get("HAZE", "1") == "1":
+        haze(scene)
+
+
+def haze(scene):
+    """Aerial perspective without a volume: every surface fades to the air colour with distance (camera rays only)."""
+    dens, amax, col = {"s1": (0.0105, 0.80, (0.62, 0.66, 0.74)), "s2": (0.016, 0.50, (0.52, 0.55, 0.54)),
+                       "s4": (0.016, 0.50, (0.52, 0.55, 0.54))}.get(scene, (0.016, 0.35, (0.58, 0.54, 0.45)))
+    for m in bpy.data.materials:
+        if m.name.startswith("puff") or not m.node_tree:
+            continue
+        nt = m.node_tree
+        out = next((n for n in nt.nodes if n.type == "OUTPUT_MATERIAL" and n.inputs[0].is_linked), None)
+        if out is None:
+            continue
+        src = out.inputs[0].links[0].from_socket
+        N, L = nt.nodes.new, nt.links.new
+        cd, lp, em, mx = N("ShaderNodeCameraData"), N("ShaderNodeLightPath"), N("ShaderNodeEmission"), N("ShaderNodeMixShader")
+
+        def math_(op, x, y=None):
+            n = N("ShaderNodeMath")
+            n.operation = op
+            for i, v in enumerate((x, y)):
+                if v is None:
+                    continue
+                if isinstance(v, (int, float)):
+                    n.inputs[i].default_value = v
+                else:
+                    L(v, n.inputs[i])
+            return n.outputs[0]
+        e = math_("EXPONENT", math_("MULTIPLY", math_("MAXIMUM", math_("SUBTRACT", cd.outputs["View Distance"], 2.5), 0.0), -dens))
+        f = math_("MULTIPLY", math_("MULTIPLY", math_("SUBTRACT", 1.0, e), amax), lp.outputs["Is Camera Ray"])
+        em.inputs[0].default_value = tuple(col) + (1,)
+        L(f, mx.inputs[0])
+        L(src, mx.inputs[1])
+        L(em.outputs[0], mx.inputs[2])
+        L(mx.outputs[0], out.inputs[0])
+
+
+def preview(scene, out, per=2):
+    from PIL import Image, ImageDraw
+    import mathutils
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.context.scene.render.fps = 24
+    t = time.time()
+    st = F.Film(scene)
+    F.BUILD[scene](st)
+    st.cams.sort(key=lambda c: c.t0)
+    print("built", round(time.time() - t, 1), "actors", len(st.actors), flush=True)
+    st.solve()
+    n = st.n
+    for a in st.actors.values():
+        a.eye_s = F.M.spring(a.eye(), 6.0)
+    print("solved", round(time.time() - t, 1), flush=True)
+    st.bake(1, n)
+    print("baked", round(time.time() - t, 1), flush=True)
+    W, H = [int(x) for x in os.environ.get("PRES", "480x270").split("x")]
+    setup(scene, (W, H), int(os.environ.get("PSPP", "5")), final=False)
+    co = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+    sc = bpy.context.scene
+    sc.collection.objects.link(co)
+    sc.camera = co
+    co.rotation_mode = "QUATERNION"
+    co.data.sensor_width = 36
+    co.data.clip_start = 0.03
+    co.data.dof.use_dof = True
+    ims = []
+    only = os.environ.get("ONLY")
+    for c in st.cams:
+        if only and c.sid not in only.split(","):
+            continue
+        pos, q, lens, dist = c.solve(n)
+        for k in range(per):
+            u = (k + 0.5) / per if per > 1 else 0.5
+            tt = c.t0 + (min(c.t1, (n - 1) / 24) - c.t0) * u
+            i = min(n - 1, int(tt * 24))
+            sc.frame_set(i + 1)
+            co.location, co.rotation_quaternion = pos[i], q[i]
+            co.data.lens = lens[i]
+            co.data.dof.focus_distance = dist[i]
+            co.data.dof.aperture_fstop = c.fstop
+            p = f"{out}.{os.getpid()}.png"
+            sc.render.filepath = p
+            bpy.ops.render.render(write_still=True)
+            im = Image.open(p).convert("RGB")
+            ImageDraw.Draw(im).text((5, 4), f"{c.sid} t={tt:.1f} f{i + 1}", fill=(255, 230, 60))
+            ims.append(im)
+            os.remove(p)
+            print(c.sid, round(tt, 1), round(time.time() - t, 1), flush=True)
+    cols = int(os.environ.get("COLS", "4"))
+    sh = Image.new("RGB", (W * cols, H * ((len(ims) + cols - 1) // cols)))
+    for i, im in enumerate(ims):
+        sh.paste(im, ((i % cols) * W, (i // cols) * H))
+    sh.save(out, quality=90)
+
+
+def final(scene, f0, f1, out):
+    t = time.time()
+    os.makedirs(out, exist_ok=True)
+    st = F.build(scene, f0, f1)
+    setup(scene, RES, SPP)
+    print("build", round(time.time() - t, 1), st.live.sid, flush=True)
+    sc = bpy.context.scene
+    sc.render.image_settings.file_format = "PNG"
+    sc.render.image_settings.compression = 20
+    for f in range(f0, f1 + 1):
+        p = os.path.join(out, f"{scene}_{f:05d}.png")
+        if os.path.exists(p) and os.path.getsize(p) > 1000:
+            continue
+        t = time.time()
+        sc.frame_set(f)
+        sc.render.filepath = p + ".tmp.png"
+        bpy.ops.render.render(write_still=True)
+        os.replace(p + ".tmp.png", p)
+        print("frame", scene, f, round(time.time() - t, 1), flush=True)
+
+
+if __name__ == "__main__":
+    if sys.argv[2] == "preview":
+        preview(sys.argv[1], sys.argv[3], int(sys.argv[4]) if len(sys.argv) > 4 else 2)
+    elif sys.argv[2] == "shots":
+        import json
+        res = {}
+        for s in F.BUILD:
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            st = F.Film(s)
+            F.BUILD[s](st)
+            st.cams.sort(key=lambda c: c.t0)
+            sh = [[c.sid, c.t0, c.t1] for c in st.cams]
+            for a, b in zip(sh, sh[1:]):
+                assert abs(a[2] - b[1]) < 1e-6, (a, b)
+            res[s] = [[x, int(round(a * 24)) + 1, int(round(b * 24))] for x, a, b in sh]
+            res[s][-1][2] = st.plan.frames
+            print(s, res[s])
+        json.dump(res, open(os.path.join(HERE, "shots.json"), "w"), indent=0)
+    else:
+        final(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4])
