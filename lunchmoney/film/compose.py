@@ -38,7 +38,8 @@ def cube(scene, path, n=33):
     s = (mx - mn) / (mx + 1e-6)
     warm = np.clip((a[:, 0] - a[:, 1]) / (mx - mn + 1e-6) * 1.6, 0, 1) * np.clip((a[:, 1] - a[:, 2]) / (mx - mn + 1e-6) * 3, 0, 1)
     skin = (warm * np.clip(1 - np.abs(s - 0.42) / 0.34, 0, 1))[:, None]
-    c = y[:, None] + (a - y[:, None]) * (L["sat"] + (1.02 - L["sat"]) * skin)
+    pink = np.clip((np.minimum(a[:, 0], a[:, 2]) - a[:, 1]) * 4, 0, 1)[:, None]      # acid pink sweaters calm down
+    c = y[:, None] + (a - y[:, None]) * (L["sat"] + (1.02 - L["sat"]) * skin) * (1 - 0.45 * pink)
     sh = np.clip(1 - y * 2.0, 0, 1)[:, None] * np.clip(y * 9, 0, 1)[:, None]
     hi = np.clip((y - 0.45) * 1.8, 0, 1)[:, None]
     c = c + (sh * np.array(L["sh"]) + hi * np.array(L["hi"])) * (1 - 0.75 * skin)
@@ -57,7 +58,7 @@ def vf(scene, lut):
             f"unsharp=5:5:0.45:5:5:0,format=gbrp,split[a][b];"
             f"[b]curves=all='0/0 0.62/0 0.85/0.45 1/1',scale=320:180:flags=area,gblur=sigma=7,scale={W}:{H}:flags=bilinear,format=gbrp[g];"
             f"[a][g]blend=all_mode=screen:all_opacity={bloom},lut3d={lut}:interp=tetrahedral,"
-            f"vignette=angle=0.42:mode=forward,noise=alls=5:allf=t+u,format=yuv420p[v]")
+            f"vignette=angle=0.33:mode=forward,noise=alls=5:allf=t+u,format=yuv420p[v]")
 
 
 def pieces(scene):
