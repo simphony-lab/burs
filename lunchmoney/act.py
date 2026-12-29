@@ -14,6 +14,7 @@ Lip sync writes shape keys directly. Also: a handheld reportage camera.
 import math
 import random
 import subprocess
+import zlib
 
 import bpy
 import numpy as np
@@ -729,7 +730,7 @@ def banknotes(name, n=3):
     import bmesh
     me = bpy.data.meshes.new(name)
     bm = bmesh.new()
-    r = random.Random(hash(name) % 1000)
+    r = random.Random(zlib.crc32(name.encode()))
     for i in range(n):
         w, l, t = 0.032, 0.07, 0.0016
         z = -0.025 - i * 0.0022

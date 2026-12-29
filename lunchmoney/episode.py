@@ -2,6 +2,7 @@
 timeline from episode_plan. render_episode.py renders frame ranges of the shots."""
 import math
 import random
+import zlib
 
 import bpy
 from mathutils import Vector
@@ -34,7 +35,8 @@ class Stage:
         sc.frame_start, sc.frame_end = 1, self.n
         self.actors = {}
         self.cams = {}
-        self.r = random.Random(hash(plan.name) % 1000)
+        # not hash(): it is salted per process, and one shot is rendered by 4 processes (every 4th frame each)
+        self.r = random.Random(zlib.crc32(plan.name.encode()))
         self.props = []
 
     # ---------------------------------------------------------------- cast

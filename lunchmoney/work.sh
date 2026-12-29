@@ -6,6 +6,7 @@ set -uo pipefail
 W="$1"; SCENE="$2"; SHOTS="$3"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 source "$W/env.sh"
+export PYTHONHASHSEED=0  # the parallel render processes must build exactly the same scene
 cd "$REPO/lunchmoney"
 OUT="$W/frames"
 mkdir -p "$OUT" renders
