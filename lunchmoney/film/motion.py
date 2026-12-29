@@ -232,7 +232,9 @@ class Actor:
         self.walk_iv = []
         cur = self.pos0.copy()
         ev = sorted(self.root_ev, key=lambda e: e[1])
+        self.fix = np.zeros((n, 2))        # a new path may start a little away from where the body is: glide there, never jump
         for e in ev:
+            before = pos.copy()
             if e[0] == "walk":
                 _, t0, t1, pts, face, ck = e
                 P = np.array([cur] + pts)
@@ -267,6 +269,11 @@ class Actor:
             elif e[0] == "jump":
                 pos[t >= e[1]] = e[2]
                 cur = e[2].copy()
+            i0 = int(np.searchsorted(t, e[1]))
+            if e[0] in ("walk", "slide") and 0 < i0 < n and not os.environ.get("LM_NOFIX"):
+                d = before[i0] - pos[i0]
+                if 0.008 < np.linalg.norm(d) < 0.6:
+                    self.fix += d * (1 - smooth((t - t[i0] + 1 / FPS) / 1.0))[:, None] * (t >= t[i0] - 1e-9)[:, None]
         self.root = pos
 
     def solve_yaw(self, n):
@@ -405,7 +412,7 @@ class Actor:
         z = X[:, 2] * self.leg * self.s + self.z0
         for t0, t1, dz, fade in self.zoff:
             z = z + dz * smooth((t - t0) / fade) * smooth((t1 - t) / fade)
-        self.pel = np.concatenate([self.root + xy, z[:, None]], 1)
+        self.pel = np.concatenate([self.root + self.fix + xy, z[:, None]], 1)
 
     # ---------------------------------------------------------------- forward kinematics (world, metres)
     def fk(self, only=None):

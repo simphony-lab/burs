@@ -119,12 +119,16 @@ def main():
     done, avg, n = set(), 0.0, 0
     order = random.Random(7).sample(range(len(allc)), len(allc))
     while True:
-        h = have() | done
-        miss = [allc[i] for i in order if name(allc[i]) not in h]
+        only = [x for x in os.environ.get("LM_ONLY", "").split(",") if x]
+        if only:                     # exactly these pieces, also when an older version of them is already there
+            miss = [c for x in only for c in allc if name(c).startswith(x) and name(c) not in done]
+        else:
+            h = have() | done
+            miss = [allc[i] for i in order if name(allc[i]) not in h]
         if not miss:
             print("ALL CHUNKS ARE READY", flush=True)
             break
-        mine = [c for c in miss if order.index(allc.index(c)) % total == idx % total]
+        mine = miss if only else [c for c in miss if order.index(allc.index(c)) % total == idx % total]
         if not mine:                 # help the others: ten machines are really running, numbers 0-8 and 20
             mine = [c for c in miss if order.index(allc.index(c)) % 10 == min(idx, 9)]
         c = mine[0] if mine else random.Random(idx * 977 + n).choice(miss)
