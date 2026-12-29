@@ -112,6 +112,8 @@ def main():
             print("ALL CHUNKS ARE READY", flush=True)
             break
         mine = [c for c in miss if order.index(allc.index(c)) % total == idx % total]
+        if not mine:                 # help the others: ten machines are really running, numbers 0-8 and 20
+            mine = [c for c in miss if order.index(allc.index(c)) % 10 == min(idx, 9)]
         c = mine[0] if mine else random.Random(idx * 977 + n).choice(miss)
         if time.time() + max(avg * 1.35, 240) > end:
             print("TIME IS OVER, chunks left:", len(miss), flush=True)

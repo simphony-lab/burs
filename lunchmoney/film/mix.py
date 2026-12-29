@@ -258,7 +258,7 @@ def scene_mix(name):
     b1, b2 = loop(a, out.shape[1]), loop(np.roll(a, len(a) // 2 + 7777), out.shape[1])
     k = int(0.35 * SR)
     dk = np.convolve(np.pad(duck, (k // 2, k - k // 2 - 1), "edge")[::1], np.ones(k) / k, "valid")[:len(duck)] if False else smooth(duck, k)
-    g = ref * db(lev) / rms(b1) * (1 - 0.28 * dk) * 1.9
+    g = ref * db(lev) / rms(b1) * (1 - 0.28 * dk) * 1.4
     out[0] += (b1 * 0.85 + b2 * 0.4) * g
     out[1] += (b2 * 0.85 + b1 * 0.4) * g
     return out, n
@@ -308,7 +308,7 @@ def film(scenes):
     if T:                                             # the yard is heard already under the title, the canteen under the end card
         a = band(sfx("amb_yard"), 110, 9000)
         u = loop(a, T + pre) * np.concatenate([np.linspace(0, 1, T) ** 1.5, np.linspace(1, 0, pre)])
-        g = 0.085 * db(SCENE_AMB["s1"][1]) / rms(a) * 2.3
+        g = 0.085 * db(SCENE_AMB["s1"][1]) / rms(a) * 1.7
         out[0, :T + pre] += u * g
         out[1, :T + pre] += np.roll(u, 911) * g
         a = loop(band(sfx("amb_canteen"), 60, 5000), E) * np.linspace(1, 0, E) ** 1.7

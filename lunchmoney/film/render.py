@@ -16,7 +16,7 @@ sys.path.insert(0, HERE)
 import film as F  # noqa: E402
 
 RES = tuple(int(x) for x in os.environ.get("RES", "1280x720").split("x"))
-SPP = int(os.environ.get("SPP", "12"))
+SPP = int(os.environ.get("SPP", "9"))
 
 
 def setup(scene, res, spp, final=True):
@@ -29,14 +29,14 @@ def setup(scene, res, spp, final=True):
     c.device = "CPU"
     c.samples = spp
     c.use_adaptive_sampling = True
-    c.adaptive_threshold = 0.04 if final else 0.08
-    c.adaptive_min_samples = 7 if final else 0
+    c.adaptive_threshold = 0.10 if final else 0.08
+    c.adaptive_min_samples = 5 if final else 0
     c.use_light_tree = False
     c.use_denoising = True
     c.denoiser = "OPENIMAGEDENOISE"
     c.denoising_input_passes = "RGB_ALBEDO_NORMAL"
     c.denoising_prefilter = "FAST"
-    c.max_bounces, c.diffuse_bounces, c.glossy_bounces, c.transmission_bounces = 4, 3, 2, 3
+    c.max_bounces, c.diffuse_bounces, c.glossy_bounces, c.transmission_bounces = 3, 2, 2, 3
     c.transparent_max_bounces = 10
     c.sample_clamp_indirect, c.sample_clamp_direct = 3.0, 12.0
     c.caustics_reflective = c.caustics_refractive = False
