@@ -6,6 +6,7 @@ before the time is over."""
 import json
 import os
 import random
+import shutil
 import subprocess
 import sys
 import time
@@ -61,6 +62,8 @@ def render(c):
     cut = [a + round(len(fr) * k / n) for k in range(n + 1)]
     env["OMP_NUM_THREADS"] = str(max(1, (os.cpu_count() or 4) // n))
     env["LM_THREADS"] = env["OMP_NUM_THREADS"]
+    if os.path.isdir(d):             # this piece was asked for again: never reuse its old frames
+        shutil.rmtree(d)
     ps = []
     for x, y in zip(cut, cut[1:]):
         log = open(f"{WORK}/log_{sc}_{x}.txt", "w")

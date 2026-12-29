@@ -159,9 +159,11 @@ def final(scene, f0, f1, out):
     sc = bpy.context.scene
     sc.render.image_settings.file_format = "PNG"
     sc.render.image_settings.compression = 20
+    # frames left from an earlier run count only if they are newer than the last change of the film's code
+    code = max(os.path.getmtime(os.path.join(HERE, x)) for x in os.listdir(HERE) if x.endswith(".py"))
     for f in range(f0, f1 + 1):
         p = os.path.join(out, f"{scene}_{f:05d}.png")
-        if os.path.exists(p) and os.path.getsize(p) > 1000:
+        if os.path.exists(p) and os.path.getsize(p) > 1000 and os.path.getmtime(p) > code:
             continue
         t = time.time()
         sc.frame_set(f)
