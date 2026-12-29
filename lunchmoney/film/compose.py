@@ -151,9 +151,7 @@ def main():
     open(f"{tmp}/all.txt", "w").write("".join(f"file '{p}'\n" for p in parts))
     snd_in = ["-i", snd] if snd != "-" else []
     src = ["-f", "concat", "-safe", "0", "-i", f"{tmp}/all.txt"]
-    sec = float(subprocess.run(["ffprobe", "-v", "error", *src, "-show_entries", "format=duration", "-of", "csv=p=0"], capture_output=True, text=True).stdout or 0)
-    if not sec:
-        sec = sum(j[4] for j in jobs) / FPS + (TITLE + ENDCARD if "--scenes" not in sys.argv else 0)
+    sec = sum(j[4] for j in jobs) / FPS + (TITLE + ENDCARD if "--scenes" not in sys.argv else 0)
     rate = int(min(12000, (float(os.environ.get("LM_MB", "93")) * 8192 - 200 * sec) / sec))      # the file must stay under 100 MB
     v = ["-c:v", "libx264", "-preset", "slow", "-tune", "film", "-b:v", f"{rate}k", "-maxrate", f"{rate * 3}k", "-bufsize", f"{rate * 4}k", "-pix_fmt",
          "yuv420p", "-passlogfile", f"{tmp}/pass"]
