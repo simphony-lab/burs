@@ -842,12 +842,19 @@ def turtleneck(rgb=(0.055, 0.055, 0.06)):
             rings.append([(math.sin(a) * (rx + ex), cy - math.cos(a) * (ry + ex), z + 0.010 * -math.cos(a)) for a in
                           [2 * math.pi * i / 56 for i in range(56)]])
         ob = rings_mesh(p.name + "_tneck", rings, [wool_mat(p.name + "_tn", rgb, knit=70)], close_top=False, solid=0.003)
-        # whatever neck shows under the collar is knitwear too
+        # the neck inside the collar is knitwear too, so no skin shows through; the chin and the jaw stay skin
         me = p.head.data
         me.materials.append(wool_mat(p.name + "_tn2", rgb))
         k = len(me.materials) - 1
+        q = np.array(rings[6])
+        cx, cy, rx, ry = 0.0, (q[:, 1].min() + q[:, 1].max()) / 2, np.ptp(q[:, 0]) / 2, np.ptp(q[:, 1]) / 2
+        back = np.clip((co[:, 1] - cy) / ry * 2.0, 0, 1)
+        r = np.hypot((co[:, 0] - cx) / rx, (co[:, 1] - cy) / ry) - 0.30 * back
+        inside = (r < 0.97) & (co[:, 2] < nb.z + 0.052) | (co[:, 2] < nb.z + 0.012) | \
+                 ((co[:, 2] < nb.z + 0.050) & (co[:, 1] > cy + 0.25 * ry))
         for f_ in me.polygons:
-            if me.materials[f_.material_index].name.startswith(p.name + "_skin") and f_.center.z < nb.z + 0.058:
+            if me.materials[f_.material_index].name.startswith(p.name + "_skin") and (
+                    all(inside[v] for v in f_.vertices) or (f_.center.z < nb.z + 0.055 and f_.center.y > cy + 0.15 * ry)):
                 f_.material_index = k
         p.attach(ob, "Neck")
     return f

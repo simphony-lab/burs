@@ -650,7 +650,7 @@ def phone(st, a, side="R"):
 
 
 def s2(st):
-    st.set = K = S.Corridor(focus=(2.0, 11.0))
+    st.set = K = S.Corridor(focus=(2.0, 11.0), sun_e=3.0)
     cu, ev = st.cu, st.ev
     te = ev["enter"]
     K.open_doors([(0, 0), (te - 0.55, 0), (te + 0.05, 82), (te + 2.6, 84), (te + 3.6, 0)])

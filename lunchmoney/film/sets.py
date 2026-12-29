@@ -540,7 +540,8 @@ class Corridor(School):
     X, L, H = 1.75, 46.0, 3.25
     LOCK0, LOCKW, LOCKN = 13.2, 0.46, 15
 
-    def __init__(self, sunny=True, focus=(10.0, 21.0)):
+    def __init__(self, sunny=True, focus=(10.0, 21.0), sun_e=6.5):
+        self.sun_e = sun_e
         self.focus = focus
         super().__init__()
         X, L, H, m = self.X, self.L, self.H, self.m
@@ -660,7 +661,7 @@ class Corridor(School):
 
     def _light(self, sunny):
         X = self.X
-        _, d = sun(17 if sunny else 14, 74, 6.5, (1.0, 0.86, 0.68), 0.7)
+        _, d = sun(17 if sunny else 14, 74, self.sun_e, (1.0, 0.86, 0.68), 0.7)
         world((0.35, 0.5, 0.8), (0.80, 0.86, 0.95), 1.5)
         # windows and lamps near the action are separate lights, the rest of the corridor is lit by long merged ones
         fa, fb = self.focus
