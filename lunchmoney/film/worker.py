@@ -87,17 +87,27 @@ def render(c):
 
 
 def push(c):
+    """One commit with the new piece on top of the newest state of the branch; the piece is always taken from a copy, so nothing can conflict."""
     f = f"{OUT}/{name(c)}"
-    sh("git", "add", "-f", f)
-    sh("git", "commit", "-q", "-m", f"Film render {name(c)[:-4]}\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n"
-       "Claude-Session: https://claude.ai/code/session_01FNaUNeXTh1QKL3fRXAdQDn")
+    keep = os.path.join(WORK, name(c))
+    shutil.copy(os.path.join(REPO, f), keep)
     for k in range(14):
-        sh("git", "pull", "-q", "--rebase", "origin", BRANCH)
-        r = sh("git", "push", "-q", "origin", f"HEAD:{BRANCH}")
-        if r.returncode == 0:
-            return True
+        sh("git", "rebase", "--abort")
+        if sh("git", "fetch", "-q", "origin", BRANCH).returncode == 0 and \
+                sh("git", "checkout", "-q", "-f", "-B", BRANCH, "FETCH_HEAD").returncode == 0:
+            os.makedirs(os.path.join(REPO, OUT), exist_ok=True)
+            shutil.copy(keep, os.path.join(REPO, f))
+            sh("git", "add", "-f", f)
+            if sh("git", "diff", "--cached", "--quiet").returncode == 0:
+                return True
+            sh("git", "commit", "-q", "-m", f"Film render {name(c)[:-4]}\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n"
+               "Claude-Session: https://claude.ai/code/session_01FNaUNeXTh1QKL3fRXAdQDn")
+            r = sh("git", "push", "-q", "origin", f"HEAD:{BRANCH}")
+            if r.returncode == 0:
+                return True
+            print("push again:", r.stderr[-160:], flush=True)
         time.sleep(random.uniform(1.5, 6) * (1 + k / 3))
-    print("push failed", r.stderr[-300:], flush=True)
+    print("push failed", flush=True)
     return False
 
 
