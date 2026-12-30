@@ -14,10 +14,10 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 BRANCH = "ccr-a2ac529e-wryozu"
-OUT = "lunchmoney/film/out"
+OUT = "lunchmoney/film/out3"
 PY = os.environ.get("LM_PY", sys.executable)
 WORK = os.environ.get("LM_FRAMES", "/tmp/lm_frames")
-CH = int(os.environ.get("LM_CHUNK", "18"))
+CH = int(os.environ.get("LM_CHUNK", "30"))
 PROCS = int(os.environ.get("LM_PROCS", "2"))
 
 

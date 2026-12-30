@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.environ.get("LM_CHUNKS", os.path.join(HERE, "out"))
+OUT = os.environ.get("LM_CHUNKS", os.path.join(HERE, "out3"))
 W, H, FPS = 1280, 720, 24
 TITLE, ENDCARD = 3.0, 3.5
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
@@ -62,22 +62,25 @@ def vf(scene, lut):
 
 
 def pieces(scene):
-    end = json.load(open(os.path.join(HERE, "shots.json")))[scene][-1][2]
+    """Rendered files in the order of the film; between the ranges of shots.json there are jump cuts."""
+    want = json.load(open(os.path.join(HERE, "shots.json")))[scene]
     have = {}
     for f in os.listdir(OUT):
         if f.startswith(scene + "_") and f.endswith(".mp4"):
             a, b = (int(x) for x in f[:-4].split("_")[1:])
-            have[a] = max(have.get(a, 0), b)
-    out, miss, k = [], [], 1
-    while k <= end:
-        if k in have:
-            out.append((k, have[k]))
-            k = have[k] + 1
-        else:
-            j = min([a for a in have if a > k] + [end + 1])
-            miss.append((k, j - 1))
-            k = j
-    return out, miss, end
+            have.setdefault(a, []).append(b)
+    out, miss = [], []
+    for sid, k, end in want:
+        while k <= end:
+            fit = [b for b in have.get(k, []) if b <= end]
+            if fit:
+                out.append((k, max(fit)))
+                k = max(fit) + 1
+            else:
+                j = min([a for a in have if k < a <= end] + [end + 1])
+                miss.append((k, j - 1))
+                k = j
+    return out, miss, want[-1][2]
 
 
 def run(cmd):

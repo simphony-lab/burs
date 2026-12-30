@@ -229,20 +229,25 @@ def final(scene, f0, f1, out):
 if __name__ == "__main__":
     if sys.argv[2] == "preview":
         preview(sys.argv[1], sys.argv[3], int(sys.argv[4]) if len(sys.argv) > 4 else 2)
-    elif sys.argv[2] == "shots":
+    elif sys.argv[2] == "shots":                    # python render.py all shots: what has to be rendered, without the jump cuts
         import json
         res = {}
         for s in F.BUILD:
+            os.environ["LITE"] = "1"
+            F.LITE = True
             bpy.ops.wm.read_factory_settings(use_empty=True)
+            F.food.reset()
             st = F.Film(s)
             F.BUILD[s](st)
             st.cams.sort(key=lambda c: c.t0)
             sh = [[c.sid, c.t0, c.t1] for c in st.cams]
             for a, b in zip(sh, sh[1:]):
                 assert abs(a[2] - b[1]) < 1e-6, (a, b)
-            res[s] = [[x, int(round(a * 24)) + 1, int(round(b * 24))] for x, a, b in sh]
-            res[s][-1][2] = st.plan.frames
-            print(s, res[s])
+            fr = [[x, int(round(a * 24)) + 1, int(round(b * 24))] for x, a, b in sh]
+            fr[-1][2] = st.plan.frames
+            res[s] = [[x, max(a, p), min(b, q)] for x, a, b in fr for p, q in st.plan.kept() if max(a, p) <= min(b, q)]
+            res[s].sort(key=lambda v: v[1])
+            print(s, res[s], sum(b - a + 1 for _, a, b in res[s]))
         json.dump(res, open(os.path.join(HERE, "shots.json"), "w"), indent=0)
     else:
         final(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4])

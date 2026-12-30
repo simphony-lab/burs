@@ -874,6 +874,8 @@ class Acting(M.Stage):
                 D[a.name] = D[a.name] + s * 1.25 * smooth((T - T0[a.name]) / 0.5)[:, None]
         for a in movers:
             a.root = a.root + D[a.name]
+            if hasattr(self.set, "lx"):                      # a corridor: not into the lockers or the radiators
+                a.root[:, 0] = np.clip(a.root[:, 0], self.set.lx + 0.34, 1.40)
 
 
 # ==================================================================== small things

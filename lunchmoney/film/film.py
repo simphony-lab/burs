@@ -509,8 +509,8 @@ def s1(st):
     john.look(t0 + w("s1_05", "вопросы"), (0.5, 17.0, 1.2))
     st.reach_to("bob", "L", t0 + w("s1_05", "Познакомься") - 0.1, t0 + w("s1_05", "местными") + 0.9,
                 lambda: st.sh(bob, "L") + M.norm(maxim.PG["Spine2"] - st.sh(bob, "L")) * 0.46 + V(0, 0, 0.02), palm=V(0.3, 0.3, 0.9), curl=0.12)
-    st.go(karim, t0 + 0.8, (-4.60, 10.0), v=0.6, face="bob")
-    st.go(artem, t0 + 1.2, (-3.75, 9.35), v=0.6, face="bob")
+    st.go(artem, t0 + 0.2, (-4.35, 8.98), (-3.75, 9.35), v=0.75, face="bob")
+    st.go(karim, t0 + 2.1, (-4.95, 9.2), (-4.62, 9.95), v=0.7, face="bob")
     artem.look(t0 + 3.0, "karim")
     karim.look(t0 + 3.4, "artem")
     # ---- 1C: Maxim is too cheerful, everything stops
@@ -639,6 +639,8 @@ def corridor_life(st, spec):
             _, i, p0, p1, t0, sp = q
             a = st.extra(f"cw{k}", i, p0, M.yaw_of(np.array(p1) - np.array(p0)))
             st.go(a, t0, p1, v=sp)
+            a.move_from = -1.0
+            st.movers.append(a)
         else:
             _, i, p, yaw, clip = q
             a = st.extra(f"cs{k}", i, p, yaw, base=clip)
@@ -691,9 +693,10 @@ def s2(st):
     st.go(artem, ts + 0.55, (-0.85, 2.4), (-0.75, 3.75), v=1.35, t1=stop + 0.55)
     L = st.plan.length
     te = stop + 0.05
-    st.go(bob, te, (-0.10, 9.5), (-0.20, 19.5), v=1.22, t1=L + 1.5, clip="walk_cool_01")
-    st.go(karim, te + 0.15, (0.52, 9.0), (0.50, 18.9), v=1.22, t1=L + 1.6)
-    st.go(artem, te + 0.50, (-0.82, 9.0), (-0.88, 18.7), v=1.24, t1=L + 1.7)
+    far = 4.4 + 1.30 * (L + 1.5 - te)
+    st.go(bob, te, (-0.10, 0.5 * (far + 4.4)), (-0.15, far), v=1.30, t1=L + 1.5, clip="walk_cool_01")
+    st.go(karim, te + 0.15, (0.52, 0.5 * (far + 3.9)), (0.55, far - 0.45), v=1.30, t1=L + 1.6)
+    st.go(artem, te + 0.50, (-0.82, 0.5 * (far + 3.3)), (-0.85, far - 0.85), v=1.34, t1=L + 1.7)
     # pupils: two by the door who make way, the rest of the corridor parts as they come
     crowd = corridor_life(st, [
         ("stand", 3, (1.32, 2.5), -115, "cell_phone_textmessage"), ("stand", 8, (1.38, 3.35), -60, "gestic_talk_neutral_03"),
@@ -701,7 +704,7 @@ def s2(st):
         ("stand", 14, (-0.42, 8.6), -80, "idle_waiting_01"), ("stand", 11, (-0.95, 9.0), 100, "gestic_talk_neutral_02"),
         ("stand", 0, (-0.45, 11.6), 60, "gestic_talk_relaxed_01"), ("stand", 12, (0.35, 11.9), -70, "idle_look_around_03"), ("stand", 15, (-0.2, 12.6), 5, "gestic_listen_neutral_02"),
         ("stand", 9, (1.15, 14.6), -90, "gestic_talk_neutral_03"), ("stand", 13, (0.45, 15.1), 110, "gestic_listen_neutral_01"),
-        ("walk", 4, (-1.0, 26.0), (-1.2, 8.0), 0.0, 1.15), ("walk", 2, (0.9, 27.0), (1.25, 12.0), 0.5, 1.1), ("walk", 1, (-0.95, 9.0), (-0.7, 26.0), 1.0, 1.1),
+        ("walk", 4, (-0.55, 36.0), (-0.45, 18.5), 0.0, 1.15), ("walk", 2, (0.9, 32.0), (1.25, 15.5), 0.5, 1.1), ("walk", 1, (-0.95, 9.0), (-0.7, 26.0), 1.0, 1.1),
         ("walk", 10, (0.2, 31.0), (0.5, 17.0), 0.0, 1.0), ("stand", 6, (-1.25, 16.5), 90, "gestic_talk_cool"), ("stand", 4, (-0.55, 16.9), -80, "gestic_listen_neutral_03")])
     nm = [a.name for a in crowd]
     for x, y in ((0, 1), (1, 0), (2, 3), (3, 2), (4, 5), (5, 4), (6, 7), (7, 8), (8, 6), (9, 10), (10, 9), (15, 16), (16, 15)):
@@ -823,7 +826,7 @@ def rest_hands(st, a, t1=1e6):
     for sd in "LR":
         sg = 1 if sd == "L" else -1
         lap = r.random() < (0.35 if sd == "L" else 0.12)
-        lx, ly, ph = r.uniform(0.272, 0.305), r.uniform(0.17, 0.27), r.uniform(0, 6)
+        lx, ly, ph = r.uniform(0.315, 0.345), r.uniform(0.11, 0.18), r.uniform(0, 6)
 
         def keys(sv, sg=sg, lap=lap, lx=lx, ly=ly, ph=ph):
             L, F = A.Acting.axes(st, sv)
@@ -875,10 +878,10 @@ def standing_life(st, K, busy_aisle=()):
     for k in range(10):                                   # queue along the rails
         a = st.extra(f"q{k}", (k * 3 + 5) % 16, (-6.2 + k * 0.74 + 0.06 * (k % 3), L - 1.62 - 0.07 * (k % 2)), 84 + 9 * (k % 3), base=("idle_waiting_01", "idle_neutral_06", "gestic_talk_neutral_02",
                      "idle_waiting_02", "idle_look_around_03")[k % 5])
-        t = 3.0 + 0.32 * k
+        t = 3.0 + 0.32 * (9 - k)
         while t < st.n / FPS - 2:
             st.go(a, t, (a.at[0] + 0.50, a.at[1]), v=0.7, face=float(82 + 9 * (k % 3)))
-            t += 7.5 + 0.2 * (k % 3)
+            t += 7.6
             if a.at[0] > 6.2:
                 break
         out.append(a)
@@ -953,9 +956,9 @@ def s3(st):
     standing_life(st, K)
     tray_walker(st, "tray1", 15, [(0.75, 27.5), (0.70, 19.5), (4.9, 18.2), (11.0, 18.1)], 1.0, seed=3)
     tray_walker(st, "tray2", 5, [(-7.9, 30.0), (-7.8, 12.0), (-7.85, 3.0)], 6.0, seed=6)
-    tray_walker(st, "tray3", 12, [(7.8, 30.0), (7.8, 14.0), (7.9, 2.0)], 20.0, seed=9)
+    tray_walker(st, "tray3", 12, [(7.95, 29.6), (7.95, 14.0), (8.0, 2.0)], 20.0, seed=9)
     tray_walker(st, "tray4", 0, [(-0.5, 30.3), (-0.55, 21.5), (-4.4, 20.9), (-7.9, 20.8), (-7.9, 9.0)], 45.0, seed=4)
-    tray_walker(st, "tray5", 9, [(7.8, 30.0), (7.75, 9.0), (7.8, 2.0)], 58.0, seed=7)
+    tray_walker(st, "tray5", 9, [(7.45, 31.2), (7.5, 9.0), (7.55, 4.6)], 58.0, seed=7)
 
     # ---- they come in
     bob = st.cast("bob", (-0.10, -1.7), 180, base="idle_neutral_03")
@@ -963,8 +966,8 @@ def s3(st):
     karim = st.cast("karim", (-0.62, -2.7), 180, base="idle_waiting_02")
     tw = ev["walk1"]
     x, y = T[0]
-    tb = st.go(bob, tw - 0.9, (-0.05, 1.2), (0.45, 5.6), (x - 1.32, y), v=1.32, face=(x, y), clip="walk_cool_01")
-    st.go(artem, tw - 0.45, (0.55, 1.2), (0.95, 5.4), (1.05, y + 0.2), post(K, 0, 1, True), v=1.36, face=(x - 0.4, y + 0.5))
+    tb = st.go(bob, tw - 0.9, (-0.05, 1.2), (0.75, 5.5), (x - 1.32, y), v=1.32, face=(x, y), clip="walk_cool_01")
+    st.go(artem, tw - 0.45, (0.55, 1.2), (0.05, 5.3), (0.45, y + 0.45), post(K, 0, 1, True), v=1.36, face=(x - 0.4, y + 0.5))
     st.go(karim, tw - 0.40, (-0.50, 1.2), (0.60, 4.8), post(K, 0, -1, True), v=1.24, face=(x - 0.4, y - 0.5))
     st.hands(karim, -1, 5.6, "jacket", "jacket")
     st.look_at(front, "bob", 1.7, 0.9)
@@ -1154,14 +1157,14 @@ def s3(st):
     # ---- cameras
     c = cu
     x, y = T[0]
-    st.cam("3A", 0, tp + 5.0, [(0, (4.35, 5.65, 1.05), (0.9, 1.7, 1.20), 25), (2.6, (4.45, 5.75, 1.12), (0.9, 3.0, 1.30), 25), (5.6, (4.40, 6.75, 1.40), (1.6, 6.7, 1.38), 26), (c["s3_02"][0], (4.25, 7.05, 1.46), (1.9, 7.10, 1.28), 27),
+    st.cam("3A", 0, tp + 4.66, [(0, (4.35, 5.65, 1.05), (0.9, 1.7, 1.20), 25), (2.6, (4.45, 5.75, 1.12), (0.9, 3.0, 1.30), 25), (5.6, (4.40, 6.75, 1.40), (1.6, 6.7, 1.38), 26), (c["s3_02"][0], (4.25, 7.05, 1.46), (1.9, 7.10, 1.28), 27),
                                  (c["s3_04"][0], (4.15, 7.35, 1.46), (2.0, 6.95, 1.22), 29), (c["s3_05"][1], (4.05, 7.25, 1.47), (1.9, 7.15, 1.26), 29), (tp + 1.4, (3.95, 7.05, 1.50), (2.1, 7.45, 1.10), 29),
                                  (tp + 3.4, (3.90, 6.95, 1.50), (2.05, 7.40, 1.08), 31), (tp + 5.0, (3.88, 7.35, 1.50), (2.05, 6.75, 1.08), 31)],
            walk=0.7, fstop=7.0, focus=[(0, (2.6, 4.6, 1.1)), (2.4, "bob"), (tp + 1.0, "bob"), (tp + 2.4, "kid1"), (tp + 4.2, "kid2")])
     x, y = T[1]
     bw = ev["walk2"]
-    st.cam("3B", tp + 5.0, tp2 - 0.1, [(tp + 5.0, (0.60, 8.25, 1.52), (2.75, 7.25, 1.12), 28), (tp + 9.55, (0.72, 8.40, 1.54), (2.70, 6.85, 1.10), 29), (tp + 11.4, (0.60, 8.65, 1.56), (2.1, 7.2, 1.40), 28), (h1, (0.45, 8.75, 1.57), (1.8, 7.2, 1.44), 28),
-                                       (bw + 1.6, (0.95, 8.05, 1.56), (-0.5, 9.1, 1.44), 26), (tp2 - 0.1, (-0.25, 7.95, 1.52), (-2.35, 10.15, 1.20), 27)],
+    st.cam("3B", tp + 4.66, tp2 - 0.1, [(tp + 5.0, (0.60, 8.25, 1.52), (2.75, 7.25, 1.12), 28), (tp + 9.55, (0.72, 8.40, 1.54), (2.70, 6.85, 1.10), 29), (tp + 11.4, (0.60, 8.65, 1.56), (2.1, 7.2, 1.40), 28), (h1, (0.45, 8.75, 1.57), (1.8, 7.2, 1.44), 28),
+                                       (bw + 1.0, (-0.32, 7.72, 1.56), (0.9, 7.9, 1.42), 26), (bw + 2.3, (-0.42, 7.62, 1.55), (-0.9, 9.2, 1.40), 26), (tp2 - 0.1, (-0.35, 7.80, 1.52), (-2.35, 10.15, 1.20), 27)],
            walk=0.8, fstop=7.0, focus=[(tp + 5.0, "t0a"), (tp + 9.2, "t0b"), (tp + 11.0, "bob"), (tp2 - 1.0, "bob"), (tp2, "kid3")])
     st.cam("3C", tp2 - 0.1, ev["walk3"] + 0.75, [(tp2 - 0.1, (-3.95, 8.80, 1.48), (-2.35, 10.25, 1.10), 28), (tp2 + 4.2, (-3.85, 8.85, 1.48), (-2.45, 10.25, 1.10), 30), (c["s3_11"][0], (-3.75, 8.80, 1.50), (-2.2, 10.2, 1.30), 29), (ev["walk3"] + 0.75, (-3.65, 8.85, 1.52), (-1.4, 10.0, 1.42), 28)],
            shake=1.2, fstop=6.3, focus=[(tp2, "kid3"), (tp2 + 4.5, "t1b"), (c["s3_11"][0], "artem"), (c["s3_12"][0], "bob")])
@@ -1189,7 +1192,7 @@ def s4(st):
     hoodie = st.cast("hoodie", (-0.90, ly + 0.40), 88, base="idle_nervous_01", off=1.0)
     artem = st.cast("artem", (-0.12, ly + 0.95), -45, base="idle_neutral_07")
     karim = st.cast("karim", (-0.18, ly - 0.45), -125, base="idle_waiting_02")
-    bob = st.cast("bob", (0.95, ly + 6.6), 0, base="idle_neutral_03")
+    bob = st.cast("bob", (0.92, ly + 4.9), 0, base="idle_neutral_03")
     hoodie.prio = -1
     # the ones who watch and do nothing
     o1 = st.extra("wall1", 1, (-1.00, ly + 2.35), 25, base="gestic_listen_nervous_01", detail=True)
@@ -1218,7 +1221,7 @@ def s4(st):
     tb = ev["bob_in"]
     st.look_at(al, "bob", tb + 0.3)
     hoodie.look(tb + 0.5, "bob")
-    ts = st.go(bob, tb - 0.6, (0.70, ly + 3.0), (0.32, ly + 0.55), v=1.45, t1=cu["s4_04"][0] - 0.15, face="hoodie", clip="walk_cool_01")
+    ts = st.go(bob, tb - 0.75, (0.70, ly + 2.6), (0.32, ly + 0.55), v=1.40, t1=cu["s4_04"][0] - 0.15, face="hoodie", clip="walk_cool_01")
     st.go(artem, tb + 1.0, (-0.52, ly + 1.35), v=0.7, face="hoodie")
     st.go(karim, tb + 1.2, (-0.10, ly - 0.62), v=0.6, face="hoodie")
     karim.look(tb + 1.8, "hoodie")
@@ -1448,7 +1451,7 @@ def s4(st):
     # they leave past the camera; the plank stays, somebody knocks from inside
     of = ev["off"]
     st.go(bob, of, (0.30, ly + 5.0), (0.2, ly + 12.0), v=1.2, clip="walk_cool_01")
-    st.go(karim, of + 0.2, (-0.35, ly + 5.0), (-0.45, ly + 11.8), v=1.22)
+    st.go(karim, of + 0.2, (-0.12, ly + 5.0), (-0.45, ly + 11.8), v=1.22)
     st.go(artem, of + 0.15, (1.05, ly + 5.0), (0.95, ly + 11.8), v=1.2)
     for a in (bob, karim, artem):
         a.look(of + 0.2, None)
@@ -1591,10 +1594,10 @@ def s5(st):
         st.actors[n].look(c["s5_07"][1], tuple(V(st.actors[n].pos0[0], y, 0.76)))
 
     # ---- the bell: everybody gets up in his own way, the stream goes round the three
-    def leave(ti, k, t, var, south=True, tray=False, lane=1.35, v=1.15, name=None):
+    def leave(ti, k, t, var, south=True, tray=False, lane=1.35, v=1.15, name=None, back=0.24):
         a = st.actors[name or f"r{ti}_{k}"]
         a.looks = [l for l in a.looks if l[0] < t - 0.3]
-        t1, at = st.rise(a.name, t, var, ti, k)
+        t1, at = st.rise(a.name, t, var, ti, k, back=back)
         X, Y = T[ti]
         sg, sd = (1 if X > 0 else -1), K.SEATS[k][1]
         row = Y + sd * 1.36
@@ -1621,7 +1624,7 @@ def s5(st):
                 eat(st, a, 0, bell - 0.5, fork=(ti, k) in ((tB, 3), (5, 2)), item=None if (ti, k) in ((tB, 3), (5, 2)) else item(K, ti, k, "fork"))
     st.wipe("p0", bell + 0.75, 1.5)
     leave(5, 0, bell + 2.75, 0, name="p0", lane=1.55)
-    leave(5, 2, bell + 1.5, 2, south=False, tray=True, name="p2", v=1.05)
+    leave(5, 2, bell + 1.5, 2, south=False, tray=True, name="p2", v=1.05, back=0.12)
     leave(5, 3, bell + 4.3, 4, name="p3", lane=1.65)
     gl = item(K, 5, 1, "glass") or item(K, 5, 1, "compote") or item(K, 5, 1, "tea")
     if gl is not None:
@@ -1633,7 +1636,7 @@ def s5(st):
     leave(tA, 0, bell + 0.95, 3, lane=1.45, v=1.25)
     leave(tA, 1, bell + 2.9, 0, lane=1.25)
     leave(tB, 1, bell + 1.1, 2, lane=1.75, v=1.25)
-    leave(tB, 3, bell + 2.0, 1, south=False, tray=True, lane=1.5, v=1.0)
+    leave(tB, 3, bell + 2.0, 1, south=False, tray=True, lane=1.5, v=1.0, back=0.12)
     st.wipe(f"r{tB}_0", bell + 1.2, 1.4)
     leave(tB, 0, bell + 3.2, 5, lane=1.55)
     leave(tC, 0, bell + 1.7, 4, lane=1.5, v=1.2)
@@ -1654,8 +1657,9 @@ def s5(st):
     # the three stand still in the middle of it
     bob.look(c["s5_07"][1] + 0.5, None)
     bob.look(bell + 0.5, f"r{tA}_0")
+    bob.look(bell + 1.8, (1.2, 6.0, 1.7))
     st.fix_hat("bob", bell + 1.9)
-    bob.look(bell + 4.7, "p0")
+    bob.look(bell + 4.9, "p0")
     karim.look(bell + 0.7, "r2_0")
     karim.look(bell + 3.0, f"r{tC}_0")
     artem.look(bell + 0.9, "p2")
@@ -1668,7 +1672,7 @@ def s5(st):
     s("s5_10", "karim", ["karim", "artem"], nods=False)
     bob.expr(c["s5_10"][0], L, smirk=0.55)
     karim.expr(c["s5_10"][1], L, smirk=0.4)
-    st.hands(bob, bell + 5.4, 1e6, "pocket", "pocket")
+    st.hands(bob, bell + 5.6, 1e6, "pocket", "pocket")
     # ---- they go; the last picture is the first one: the same two at the same table
     te = ev["exit"]
     st.go(bob, te, (-0.35, 10.0), v=1.10, clip="walk_cool_01")
@@ -1695,7 +1699,7 @@ def s5(st):
     st.cam("5A", 0, c1, [(0, *ring[0]), (tpan - 1.6, *ring[1]), (tpan + 0.2, (3.98, 5.82, 1.28), (1.05, 4.10, 1.22), 31), (c1, (3.90, 5.75, 1.38), (0.15, 6.4, 1.36), 29)], walk=0.5, fstop=4.5, shake=1.1,
            focus=[(0, "kid6"), (c["s5_02"][0] - 0.2, "kid7"), (c["s5_03"][0], "kid6"), (c["s5_03"][1] - 0.4, "kid6"), (tpan + 0.2, "bob")])
     st.cam("5B", c1, c2, [(c1, (0.62, 6.1, 1.60), ("bob", (0.10, 0, -0.12)), 27), (c2, (0.66, 7.6, 1.60), ("bob", (0.05, 0, -0.12)), 27)], walk=1.1, fstop=6.3, focus="bob", shake=1.5)
-    st.cam("5C", c2, bell - 0.05, [(c2, (0.75, 11.1, 1.58), ("bob", (0.05, 0, -0.10)), 27), (tb - 0.3, (0.45, 13.0, 1.56), (-1.9, 15.4, 1.22), 27), (tp + 1.4, (0.05, 13.55, 1.52), (-2.10, 15.30, 1.12), 29), (tp + 1.45 + 0.35, (-4.02, 14.10, 1.50), (-2.40, 15.60, 1.05), 28),
+    st.cam("5C", c2, bell - 0.05, [(c2, (0.75, 11.1, 1.58), ("bob", (0.05, 0, -0.10)), 27), (tb - 0.3, (0.45, 13.0, 1.56), (-1.9, 15.4, 1.22), 27), (tp + 1.4, (0.05, 13.55, 1.52), (-2.10, 15.30, 1.12), 29), (tp + 1.70, (-4.02, 14.10, 1.50), (-2.40, 15.60, 1.05), 28),
                                    (tp + 4.4, (-4.05, 14.25, 1.50), (-2.55, 15.55, 0.98), 29), (tp + 7.6, (-4.02, 14.45, 1.50), (-2.5, 15.25, 1.10), 29), (c["s5_06"][0] + 0.3, (-3.95, 14.55, 1.50), (-1.9, 15.75, 1.30), 28), (c["s5_07"][0] + 0.4, (-3.85, 14.50, 1.52), (-1.5, 15.45, 1.38), 28), (bell - 0.05, (-3.75, 14.45, 1.54), (-0.9, 15.35, 1.42), 28)],
            walk=0.7, fstop=6.3, shake=1.2, focus=[(c2, "bob"), (tp + 1.3, "p3"), (tp + 4.0, "p2"), (tp + 6.0, "p0"), (c["s5_05"][0], "karim"), (c["s5_06"][0], "artem"), (c["s5_07"][0] - 0.1, "bob")])
     st.cam("5D", bell - 0.05, x1, [(bell - 0.05, (0.35, 10.9, 1.50), (-0.35, 15.3, 1.32), 26), (bell + 5.6, (0.10, 11.9, 1.52), (-0.42, 15.3, 1.40), 27), (c["s5_08"][0] + 0.6, (0.02, 12.7, 1.54), (-0.45, 15.3, 1.46), 28), (c["s5_10"][1], (-0.10, 13.1, 1.55), (-0.46, 15.3, 1.48), 30),

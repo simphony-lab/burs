@@ -151,7 +151,6 @@ def scene2():
     p.line("s2_04", 1.55)
     p.line("s2_05", 0.55)
     p.cut(p.cues["s2_03"][1] + 0.30, 0.45)
-    p.cut(p.cues["s2_03"][1] + 1.05, 0.33)
     p.cut(p.cues["s2_04"][1] + 0.12, 0.29)
     p.length = p.t + 3.6
     p.cut(p.t + 0.9, 0.42)

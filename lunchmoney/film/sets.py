@@ -449,7 +449,7 @@ class School:
         for u in (y0, y0 + w * 0.36, y1 - 0.06):
             b.box(a, c, u, u + 0.06, z0, z1, m["frame"])
         for z in (z0, z1 - 0.06):
-            b.box(a, c, y0, y1, z, z + 0.06, m["frame"])
+            b.box(a + 0.003, c - 0.003, y0, y1, z, z + 0.06, m["frame"])
         b.box(a, c, y0, y0 + w * 0.36, z1 - 0.52, z1 - 0.47, m["frame"])
         b.box(a - 0.01, c + 0.01, y0 + w * 0.36 - 0.05, y0 + w * 0.36 - 0.03, z0 + 0.75, z0 + 0.87, m["metal"])
         q = sorted((x_in - d * 0.16, x_in + d * 0.16))
@@ -742,7 +742,7 @@ class Canteen(School):
         self.wall(b, "x", L, L + 0.15, -X, X, H, [(-7.0, 7.0, 0.95, 2.35)], **kw)
         for x0, x1 in ((-1.04, -0.95), (0.95, 1.04)):
             b.box(x0, x1, -0.17, 0.03, 0, 2.28, m["frame"])
-        b.box(-1.04, 1.04, -0.17, 0.03, 2.2, 2.28, m["frame"])
+        b.box(-1.04, 1.04, -0.167, 0.027, 2.2, 2.28, m["frame"])
         for sx in (-1, 1):                                   # both leaves stand open, hooked to the wall
             b.box(*sorted((sx * 0.97, sx * 1.86)), 0.05, 0.09, 0.01, 2.18, m["door"])
             b.box(*sorted((sx * 1.70, sx * 1.74)), 0.09, 0.13, 0.95, 1.12, m["metal"])
@@ -1055,7 +1055,7 @@ class Yard:
             for u in (a, (a + c) / 2 - 0.03, c - 0.06):
                 b.box(xf, xf + 0.06, u, u + 0.06, z0, z1, m["frame"])
             for z in (z0, z1 - 0.06, z1 - 0.52):
-                b.box(xf, xf + 0.06, a, c, z, z + 0.05, m["frame"])
+                b.box(xf + 0.003, xf + 0.057, a, c, z, z + 0.05, m["frame"])
             quad("yg", (xf + 0.02, (a + c) / 2, (z0 + z1) / 2), (0, (c - a) / 2, 0), (0, 0, (z1 - z0) / 2), m["pane"])
             b.box(X - 0.16, X + 0.07, a - 0.05, c + 0.05, z0 - 0.05, z0 - 0.015, m["pipe"])
             b.box(X - 0.12, X + 0.06, a - 0.04, c + 0.04, z0 - 0.015, z0 + 0.03, m["snow"])
@@ -1075,9 +1075,9 @@ class Yard:
                 b.cyl((X + 0.10, y, z), (X + 0.10, y, z + 0.06), 0.078, m["pipe"], 12)
             b.cyl((X + 0.10, y, 0.36), (X + 0.32, y, 0.22), 0.065, m["pipe"], 12)
         # gym door
-        b.box(X, X + 0.115, dy - 0.97, dy - 0.87, 0.12, 2.35, m["frame"])
-        b.box(X, X + 0.115, dy + 0.87, dy + 0.97, 0.12, 2.35, m["frame"])
-        b.box(X, X + 0.115, dy - 0.97, dy + 0.97, 2.25, 2.37, m["frame"])
+        b.box(X, X + 0.115, dy - 0.97, dy - 0.87, 0.12, 2.25, m["frame"])
+        b.box(X, X + 0.115, dy + 0.87, dy + 0.97, 0.12, 2.25, m["frame"])
+        b.box(X, X + 0.112, dy - 0.97, dy + 0.97, 2.25, 2.37, m["frame"])
         for s in (-1, 1):
             u = sorted((dy + s * 0.01, dy + s * 0.86))
             b.box(X + 0.03, X + 0.125, u[0], u[1], 0.14, 2.24, m["door"])

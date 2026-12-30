@@ -390,7 +390,7 @@ class Actor:
                 p = np.stack([p[:, 0] * math.cos(a) - p[:, 1] * math.sin(a), p[:, 0] * math.sin(a) + p[:, 1] * math.cos(a)], 1) + tr
                 w = smooth((t - t0) / fade)[:, None]
                 m = t >= t0
-                pos[m] = (cur * (1 - w) + p * w)[m]
+                pos[m] = (before * (1 - w) + p * w)[m]
                 cur = p[-1].copy()
             elif e[0] == "jump":
                 pos[t >= e[1]] = e[2]
