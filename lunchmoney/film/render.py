@@ -37,7 +37,7 @@ def setup(scene, res, spp, final=True):
     c.denoising_input_passes = "RGB_ALBEDO_NORMAL"
     c.denoising_prefilter = "FAST"
     c.max_bounces, c.diffuse_bounces, c.glossy_bounces, c.transmission_bounces = 3, 2, 2, 3
-    c.transparent_max_bounces = 10
+    c.transparent_max_bounces = 64 if scene == "s4" else 14         # the smoke is many thin layers
     c.sample_clamp_indirect, c.sample_clamp_direct = 3.0, 12.0
     c.caustics_reflective = c.caustics_refractive = False
     c.blur_glossy = 1.0
@@ -53,7 +53,7 @@ def setup(scene, res, spp, final=True):
     v = sc.view_settings
     v.view_transform = "AgX"
     v.look = "AgX - Medium High Contrast"
-    v.exposure = {"s1": 0.10, "s2": 0.35, "s4": 0.35, "s3": 0.30, "s5": 0.30}[scene]
+    v.exposure = {"s1": 0.10, "s2": 0.35, "s4": 0.35, "s3": 0.45, "s5": 0.45}[scene]
     if os.environ.get("HAZE", "1") == "1":
         haze(scene)
 
@@ -61,7 +61,7 @@ def setup(scene, res, spp, final=True):
 def haze(scene):
     """Aerial perspective without a volume: every surface fades to the air colour with distance (camera rays only)."""
     dens, amax, col = {"s1": (0.0105, 0.80, (0.62, 0.66, 0.74)), "s2": (0.016, 0.50, (0.52, 0.55, 0.54)),
-                       "s4": (0.016, 0.50, (0.52, 0.55, 0.54))}.get(scene, (0.016, 0.35, (0.58, 0.54, 0.45)))
+                       "s4": (0.014, 0.36, (0.46, 0.50, 0.52))}.get(scene, (0.016, 0.35, (0.58, 0.54, 0.45)))
     for m in bpy.data.materials:
         if m.name.startswith("puff") or not m.node_tree:
             continue

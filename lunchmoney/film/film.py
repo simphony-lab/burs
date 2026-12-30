@@ -1228,16 +1228,16 @@ def s4(st):
     hoodie.expr(cu["s4_09"][0] - 0.3, cu["s4_13"][1], frown=0.6)
     # Artem loses patience, Bob stops him with one arm without looking
     t0, t1 = s("s4_10", "hoodie", ["hoodie"], nods=False)
-    st.go(artem, t0 - 0.35, (-0.50, ly + 0.95), v=1.2, face="hoodie")
+    st.go(artem, t0 - 0.35, (-0.36, ly + 1.02), v=1.2, face="hoodie")
     artem.lean(t0 - 0.1, t1 + 0.4, 10)
     artem.expr(t0 - 0.2, t1 + 1.0, frown=0.95, sneer=0.45)
     st.reach_to("artem", "R", t0 - 0.05, t1 + 0.35, lambda: st.sh(artem, "R") + M.norm(hoodie.PG["Spine2"] - st.sh(artem, "R")) * 0.42 + UPZ_ * (0.04 * np.sin(12 * (st.t - t0)))[:, None], palm=V(0, 0, 1), curl=0.2)
     hoodie.lean(t0 + 0.1, t1 + 0.9, -7)
     s("s4_11", "hoodie", ["artem"], nods=False)
     q0, q1 = cu["s4_11"]
-    st.push("bob", "L", "artem", q0 - 0.35, q1 + 0.9, off=(0.0, 0.14, -0.02))
+    st.shoulder("bob", "artem", q0 - 0.40, q1 + 1.0, "R")
     artem.jolt(q0 + 0.08, -4, 0, 0, 0.6)
-    st.go(artem, q0 + 0.25, (-0.42, ly + 1.35), v=0.7, face="hoodie", clip="walk_slow_01")
+    st.go(artem, q1 + 0.35, (-0.42, ly + 1.35), v=0.7, face="hoodie", clip="walk_slow_01")
     # the outburst: the corridor goes quiet
     r0, r1 = s("s4_12", "bob", ["karim", "artem"], gesture=0.9, clip="gestic_talk_excited_01", off=14.0, nods=False)
     st.go(hoodie, r0 - 0.15, (-0.66, ly + 0.42), v=0.8, face="bob")
@@ -1282,8 +1282,8 @@ def s4(st):
     karim.mocap(tk + 0.35, tk + 0.35 + 2.45, ga[0], off, 0.0, tr, 1.0, 0.45, sc)
     e1 = tk + 2.80
     hoodie.at, karim.at = np.array(M.clip(ga[1])[1][int((off + 2.45) * 24), :2] * sc + tr), np.array(M.clip(ga[0])[1][int((off + 2.45) * 24), :2] * sc + tr)
-    st.grab("karim", "R", "hoodie", tk + 0.25, e1 + 0.4, "Forearm", "R", 0.15)
-    st.grab("karim", "L", "hoodie", tk + 0.75, e1 + 0.2, "UpperArm", "R", 0.75)
+    st.grab("karim", "R", "hoodie", tk + 0.25, tk + 2.3, "Forearm", "R", 0.15)
+    st.grab("karim", "L", "hoodie", tk + 0.60, tk + 1.75, "Forearm", "R", 0.05)
     hoodie.look(tk + 0.1, "karim")
     hoodie.look(tk + 1.6, "artem")
     hoodie.look(tk + 2.4, "karim")
@@ -1298,16 +1298,16 @@ def s4(st):
     def hdl(u=0.86, z=1.04, out=0.04):
         a = np.radians(oa(st.t))
         return np.stack([hinge[0] + np.sin(a) * W_ * u + np.cos(a) * out, hinge[1] + np.cos(a) * W_ * u - np.sin(a) * out, 0 * a + z], 1)
-    st.go(artem, tk + 0.35, (-0.78, ly + 1.10), (-0.86, ly + 0.66), v=1.0, t1=tk + 1.65, face=-52.0)
+    st.go(artem, tk + 0.35, (-0.72, ly + 1.10), (-0.76, ly + 0.58), v=1.0, t1=tk + 1.65, face=-52.0)
     artem.look(tk + 0.5, (lx, ly, 1.1))
     artem.look(tk + 2.6, "hoodie")
-    st.reach_to("artem", "R", tk + 1.35, tk + 2.95, lambda: hdl() + V(0.05, 0.05, 0), palm=V(-1, -0.2, 0), fingers=V(-0.6, -0.8, 0.1), curl=0.6, fade=(0.4, 0.3))
+    st.reach_to("artem", "R", tk + 1.35, tk + 2.52, lambda: hdl() + V(0.05, 0.05, 0), palm=V(-1, -0.2, 0), fingers=V(-0.6, -0.8, 0.1), curl=0.6, fade=(0.4, 0.22))
     # 3. both push him backwards into it, he holds on to the edges
-    X = [(e1, -0.66), (tk + 3.7, -0.80), (tk + 4.15, -0.70), (tk + 4.7, -0.90), (tk + 5.15, -0.80), (tk + 5.75, -0.98), (tk + 6.1, -0.93), (tk + 6.75, lc.x + 0.06), (tk + 20, lc.x + 0.05)]
+    X = [(e1, -0.66), (tk + 3.7, -0.80), (tk + 4.15, -0.70), (tk + 4.7, -0.90), (tk + 5.15, -0.80), (tk + 5.75, -1.02), (tk + 6.1, -0.95), (tk + 6.75, -1.13), (tk + 7.6, -1.09), (tk + 8.3, -1.14), (tk + 9.2, -1.10), (tk + 9.75, -1.20), (tk + 10.25, lc.x + 0.05), (tk + 20, lc.x + 0.05)]
     st.track_root(hoodie, e1, [(t, (x_, ly + (0.10 if t < tk + 3.4 else 0.0))) for t, x_ in X], face=90.0)
-    st.track_root(karim, e1 - 0.05, [(e1, tuple(karim.at)), (tk + 3.6, (-0.18, ly - 0.40)), (tk + 4.15, (-0.10, ly - 0.36)), (tk + 4.7, (-0.30, ly - 0.32)), (tk + 5.15, (-0.21, ly - 0.32)), (tk + 5.75, (-0.40, ly - 0.30)), (tk + 6.75, (-0.52, ly - 0.24)),
-                                       (tk + 9.6, (-0.52, ly - 0.24))], face="hoodie")
-    st.track_root(artem, tk + 2.9, [(tk + 2.9, (-0.86, ly + 0.66)), (tk + 3.6, (-0.36, ly + 0.52)), (tk + 4.15, (-0.30, ly + 0.50)), (tk + 4.7, (-0.44, ly + 0.46)), (tk + 5.75, (-0.52, ly + 0.42)), (tk + 6.75, (-0.62, ly + 0.36)), (tk + 9.3, (-0.62, ly + 0.36))], face="hoodie")
+    st.track_root(karim, e1 - 0.05, [(e1, tuple(karim.at)), (tk + 3.6, (-0.18, ly - 0.40)), (tk + 4.15, (-0.10, ly - 0.36)), (tk + 4.7, (-0.30, ly - 0.32)), (tk + 5.15, (-0.21, ly - 0.32)), (tk + 5.75, (-0.40, ly - 0.30)), (tk + 6.75, (-0.56, ly - 0.30)),
+                                       (tk + 9.6, (-0.56, ly - 0.30))], face="hoodie")
+    st.track_root(artem, tk + 2.9, [(tk + 2.9, (-0.86, ly + 0.66)), (tk + 3.6, (-0.36, ly + 0.52)), (tk + 4.15, (-0.30, ly + 0.50)), (tk + 4.7, (-0.44, ly + 0.46)), (tk + 5.75, (-0.52, ly + 0.42)), (tk + 6.75, (-0.60, ly + 0.40)), (tk + 9.3, (-0.60, ly + 0.40))], face="hoodie")
     for a, sg in ((karim, 1), (artem, -1)):
         a.lean(tk + 3.3, tk + 6.9, 17, 3 * sg, 0.45)
         for q in (3.55, 4.55, 5.6, 6.55):
@@ -1315,41 +1315,47 @@ def s4(st):
     for q, p_, tw_ in ((3.6, -7, 10), (4.15, 8, -12), (4.6, -8, 8), (5.15, 9, 10), (5.65, -8, -10), (6.15, 5, 8), (6.7, -6, -6)):
         hoodie.jolt(tk + q, p_, 3, tw_, 0.55)
     hoodie.play(tk + 2.9, tk + 6.6, "elbow_b1", 1.4, mask={"Spine", "Spine1", "Spine2", "Neck"}, w=0.55, speed=0.9)
-    st.push("karim", "R", "hoodie", tk + 3.25, tk + 6.95, off=(-0.12, 0.13, 0.02))
+    st.push("karim", "R", "hoodie", tk + 3.25, tk + 6.9, off=(-0.12, 0.13, 0.02))
     st.push("artem", "L", "hoodie", tk + 3.25, tk + 5.2, off=(0.13, 0.13, 0.03))
-    st.grab("karim", "L", "hoodie", tk + 3.0, tk + 6.6, "UpperArm", "R", 0.55)
+    st.grab("karim", "L", "hoodie", tk + 3.0, tk + 5.6, "UpperArm", "R", 0.75)
     # his hands on the edges of the locker; Artem tears one of them off
     y0, y1 = ly - K.LOCKW / 2, ly + K.LOCKW / 2
     for sd, yy, t_off in (("L", y1 + 0.03, 5.55), ("R", y0 - 0.02, 6.35)):
         st.reach_to("hoodie", sd, tk + 3.15, tk + t_off, V(lx + 0.10, yy + (0.05 if sd == "L" else -0.05), 1.30 if sd == "L" else 1.18), palm=V(-1, 0, 0.1), fingers=V(-0.55, 0.6 if sd == "R" else -0.6, 0.7), curl=0.5,
                     fade=(0.35, 0.18), elbow=(0.9, -0.1, -0.35))
-    st.grab("artem", "R", "hoodie", tk + 4.95, tk + 7.0, "Forearm", "L", 0.75)
+    st.grab("artem", "R", "hoodie", tk + 4.95, tk + 9.4, "Forearm", "L", 0.55)
     hoodie.look(tk + 3.4, "artem")
     hoodie.look(tk + 4.6, "karim")
-    hoodie.look(tk + 6.4, ("artem", "R Hand"))
+    hoodie.look(tk + 6.6, "karim")
+    hoodie.look(tk + 7.5, ("artem", "L Hand"))
     for q in (4.0, 5.05, 6.0):                             # he kicks and braces: short steps in place
         hoodie.zoff.append((tk + q, tk + q + 0.35, 0.03, 0.12))
     # 4. inside: Karim pins him with the forearm, Artem goes through his pocket and takes the wallet
-    st.reach_to("karim", "R", tk + 6.8, tk + 9.75, lambda: hoodie.PG["Spine2"] + V(0.17, 0.10, 0.07), palm=V(-1, 0.1, 0), fingers=V(-0.15, 1, 0.1), curl=0.45, fade=(0.3, 0.3), elbow=(0.9, 0.1, 0.1))
-    st.grab("karim", "L", "hoodie", tk + 6.6, tk + 9.6, "Forearm", "R", 0.8)
-    pk = lambda dz=0.0, o=0.0: st.loc(hoodie, (0.10, 0.155 + o, 0.10 + dz)) + V(0.03, 0.03, 0)
+    st.reach_to("karim", "R", tk + 6.8, tk + 9.75, lambda: hoodie.PG["Spine2"] + V(0.17, 0.12, -0.02), palm=V(-1, 0.1, 0), fingers=V(-0.15, 1, 0.1), curl=0.6, fade=(0.3, 0.3), elbow=(0.6, 0.0, -0.8))
+    st.reach_to("karim", "L", tk + 6.3, tk + 9.75, lambda: hdl(1.0, 1.18, 0.0), palm=V(0.2, 1, 0), fingers=V(-0.8, 0.1, 0.6), curl=0.55, fade=(0.35, 0.3), elbow=(0.6, -0.6, -0.5))
+    karim.lean(tk + 6.7, tk + 9.6, 13, 0, 0.4)
+    artem.lean(tk + 6.9, tk + 9.2, 15, 0, 0.4)
+    pk = lambda dz=0.0, o=0.0: st.loc(hoodie, (0.07, 0.165 + o, 0.10 + dz))
     dig = lambda: pk() + UPZ_ * (0.018 * np.sin(2 * np.pi * 2.1 * st.t))[:, None]
-    st.reach_to("artem", "R", tk + 6.95, tk + 13.2, lambda: st.path([(tk + 7.3, pk(0.05, 0.07)), (tk + 7.6, dig()), (tk + 8.55, dig()), (tk + 8.85, pk(0.06, 0.12)), (tk + 9.35, st.sh(artem, "R") + st.dirs(artem, (0.35, 1, -0.55)) * 0.36),
-                                                                    (tk + 10.1, st.sh(artem, "R") + st.dirs(artem, (0.35, 1, -0.55)) * 0.36), (tk + 10.6, st.loc(artem, (-0.27, 0.06, 0.18))), (tk + 11.0, st.loc(artem, (-0.185, 0.07, 0.05))), (tk + 11.3, st.loc(artem, (-0.185, 0.07, 0.05)))]),
-                palm=lambda q: st.path([(tk + 7.3, V(-0.3, -0.9, 0)), (tk + 8.8, V(-0.3, -0.9, 0)), (tk + 9.3, st.dirs(artem, (0.2, -0.3, 1))), (tk + 10.2, st.dirs(artem, (0.2, -0.3, 1))), (tk + 10.7, st.dirs(artem, (1, 0, 0)))]),
-                fingers=lambda q: st.path([(tk + 7.3, V(-0.7, -0.25, -0.7)), (tk + 8.7, V(-0.7, -0.25, -0.7)), (tk + 9.3, st.dirs(artem, (0.5, 0.9, 0.05))), (tk + 10.2, st.dirs(artem, (0.5, 0.9, 0.05))), (tk + 10.7, st.dirs(artem, (0.1, 0.35, -1)))]), curl=0.45, fade=(0.35, 0.4))
+    show = lambda: st.sh(artem, "L") + st.dirs(artem, (-0.30, 1, -0.50)) * 0.36
+    st.reach_to("artem", "L", tk + 6.95, tk + 13.0, lambda: st.path([(tk + 7.3, pk(0.05, 0.07)), (tk + 7.6, dig()), (tk + 8.55, dig()), (tk + 8.85, pk(0.06, 0.12)), (tk + 9.35, show()),
+                                                                    (tk + 10.1, show()), (tk + 10.6, st.loc(artem, (0.27, 0.06, 0.18))), (tk + 11.0, st.loc(artem, (0.185, 0.07, 0.05))), (tk + 11.3, st.loc(artem, (0.185, 0.07, 0.05)))]),
+                palm=lambda q: st.path([(tk + 7.3, V(-1, 0.1, 0.3)), (tk + 8.8, V(-1, 0.1, 0.3)), (tk + 9.3, st.dirs(artem, (-0.8, -0.5, -0.3))), (tk + 10.2, st.dirs(artem, (-0.8, -0.5, -0.3))), (tk + 10.7, st.dirs(artem, (-1, 0, 0)))]),
+                fingers=lambda q: st.path([(tk + 7.3, V(-0.35, 0.05, -1.0)), (tk + 8.7, V(-0.35, 0.05, -1.0)), (tk + 9.3, st.dirs(artem, (-0.5, 0.9, 0.25))), (tk + 10.2, st.dirs(artem, (-0.5, 0.9, 0.25))), (tk + 10.7, st.dirs(artem, (-0.1, 0.35, -1)))]), curl=0.45, fade=(0.35, 0.4))
     wal = A.wallet("wallet")
-    st.hold_in(wal, [(tk + 8.60, artem, "R")], tk + 10.95, "wallet")
-    artem.pose("R", tk + 8.35, tk + 11.2, "wallet")
+    st.hold_in(wal, [(tk + 8.60, artem, "L")], tk + 10.95, "wallet")
+    artem.pose("L", tk + 8.35, tk + 11.2, "wallet")
     st.acts += [("dig", tk + 7.5, "hoodie", 1.0), ("wallet", tk + 8.7, "artem", 1)]
-    st.reach_to("hoodie", "L", tk + 7.55, tk + 8.95, lambda: artem.P["R Hand"] + V(0.02, 0.07, 0.03), palm=V(0, -1, 0), fingers=V(0.6, -0.5, -0.3), curl=0.7, fade=(0.3, 0.3))
-    st.grab("artem", "L", "hoodie", tk + 8.0, tk + 9.4, "Forearm", "L", 0.5)
-    artem.look(tk + 7.1, ("artem", "R Hand"))
+    st.reach_to("hoodie", "R", tk + 7.55, tk + 8.95, lambda: artem.P["L Hand"] + V(0.02, -0.07, 0.03), palm=V(0, 1, 0), fingers=V(0.6, 0.5, -0.3), curl=0.7, fade=(0.3, 0.3))
+    for q, p_, tw_ in ((7.0, 5, 9), (7.65, -4, -10), (8.2, 6, 8), (8.75, -5, 6), (9.3, 5, -8)):
+        hoodie.jolt(tk + q, p_, 2, tw_, 0.5)
+        karim.jolt(tk + q + 0.05, -2, 0, tw_ * -0.3, 0.4)
+    artem.look(tk + 7.1, ("artem", "L Hand"))
     artem.look(tk + 9.9, "karim")
     hoodie.look(tk + 9.0, "artem")
     # 5. Karim slams the door with his shoulder; it bounces off the boy once
-    st.track_root(karim, tk + 9.6, [(tk + 9.6, (-0.52, ly - 0.24)), (tk + 9.95, (-0.36, ly - 0.52)), (tk + 10.40, (-0.72, ly - 0.02)), (tk + 10.68, (-0.60, ly - 0.03)), (tk + 11.02, (-0.86, ly + 0.03)), (tk + 14.6, (-0.86, ly + 0.03))], face=-88.0)
-    st.track_root(artem, tk + 9.3, [(tk + 9.3, (-0.62, ly + 0.36)), (tk + 10.0, (-0.62, ly + 0.95)), (tk + 11.2, (-0.68, ly + 1.02))], face=-75.0)
+    st.track_root(karim, tk + 9.6, [(tk + 9.6, (-0.56, ly - 0.30)), (tk + 9.95, (-0.36, ly - 0.52)), (tk + 10.40, (-0.72, ly - 0.02)), (tk + 10.68, (-0.60, ly - 0.03)), (tk + 11.02, (-0.86, ly + 0.0)), (tk + 11.75, (-0.84, ly - 0.02)), (tk + 12.7, (-0.80, ly - 0.36)), (tk + 14.6, (-0.80, ly - 0.36))], face=None, yaws=[(tk + 9.6, -88), (tk + 12.0, -88), (tk + 12.6, -68)])
+    st.track_root(artem, tk + 9.3, [(tk + 9.3, (-0.60, ly + 0.40)), (tk + 10.0, (-0.62, ly + 0.95)), (tk + 11.2, (-0.68, ly + 1.02))], face=-75.0)
     for sd, u, z in (("R", 0.55, 1.22), ("L", 0.80, 1.05)):
         st.reach_to("karim", sd, tk + 9.75, tk + (14.7 if sd == "R" else 13.6), lambda u=u, z=z: hdl(u, z, 0.05), palm=V(-1, 0, 0), fingers=V(-0.25, 0.1, 1.0), curl=0.06, fade=(0.3, 0.35))
     karim.lean(tk + 10.05, tk + 14.4, 15, 0, 0.3)
@@ -1357,10 +1363,11 @@ def s4(st):
         karim.jolt(tk + q, -3.5 if q > 11.5 else 5, 0, 0, 0.4)
     st.reach_to("hoodie", "R", tk + 10.05, tk + 11.05, lambda: hdl(1.02, 1.30, -0.02), palm=V(1, 0, 0), fingers=V(0.3, 0.9, 0.2), curl=0.1, fade=(0.2, 0.2))
     st.acts += [("slam1", tk + 10.36, "karim", 1), ("slam2", tk + 11.30, "karim", 1)] + [("knock", q, "hoodie", 1) for q in st.knocks]
+    hoodie.gone = tk + 11.42
     # 6. Artem brings the plank that stood by the lockers and wedges the door
     PL0, PL1 = V(lx + 0.10, ly + 1.33, 0.02), V(lx + 0.03, ly + 1.38, 1.30)          # how it leans at first: foot, head
-    WD0, WD1 = V(-0.42, ly + 0.05, 0.012), V(lx + 0.025, ly + 0.05, 1.0)              # wedged: foot on the floor, head under the handle
-    st.track_root(artem, tk + 11.2, [(tk + 11.2, (-0.68, ly + 1.02)), (tk + 11.9, (-0.78, ly + 1.10)), (tk + 12.4, (-0.78, ly + 1.10)), (tk + 13.35, (-0.42, ly + 0.72)), (tk + 15.4, (-0.40, ly + 0.70))], face=None, yaws=[(tk + 11.2, -100), (tk + 12.4, -95), (tk + 13.4, -38), (tk + 15.4, -38)])
+    WD0, WD1 = V(-0.42, ly + 0.20, 0.012), V(lx + 0.025, ly + 0.15, 1.0)              # wedged: foot on the floor, head under the handle
+    st.track_root(artem, tk + 11.2, [(tk + 11.2, (-0.68, ly + 1.02)), (tk + 11.9, (-0.78, ly + 1.10)), (tk + 12.4, (-0.78, ly + 1.10)), (tk + 13.35, (-0.52, ly + 0.66)), (tk + 15.4, (-0.50, ly + 0.66))], face=None, yaws=[(tk + 11.2, -100), (tk + 12.4, -95), (tk + 13.4, -30), (tk + 15.4, -30)])
     T = st.t
 
     def plank():
@@ -1379,14 +1386,15 @@ def s4(st):
     pb = S.Batch("plank")
     pb.box(0.0, 1.29, -0.045, 0.045, -0.0125, 0.0125, S.surf("plankwood", "Wood026", (0.66, 0.50, 0.33), 1.6, rough=0.75, bump=0.6, dirt=0.35))
     st.props.append((pb.done(bevel=0.003), plankfn))
-    for sd, u in (("R", 0.62), ("L", 0.30)):
+    for sd, u in (("R", 0.90), ("L", 0.66)):
         def hold(u=u):
             a, b = plank()
             return a * (1 - u) + b * u + M.norm(st.sh(artem, "R") - a * (1 - u) - b * u) * 0.075
         st.reach_to("artem", sd, tk + 11.75, tk + (14.65 if sd == "R" else 14.0), hold, palm=lambda q: M.norm(plank()[0] * 0.5 + plank()[1] * 0.5 - st.sh(artem, "R")), curl=0.72, fade=(0.4, 0.35))
     artem.look(tk + 11.3, (lx, ly + 1.35, 1.0))
     artem.look(tk + 12.8, (lx, ly, 1.0))
-    artem.lean(tk + 12.9, tk + 14.6, 14, 0, 0.4)
+    artem.lean(tk + 12.9, tk + 14.6, 24, 0, 0.4)
+    artem.zoff.append((tk + 12.9, tk + 14.6, -0.13, 0.4))
     artem.jolt(tk + 14.27, 5, 0, 4, 0.5)
     st.acts += [("plank", tk + 12.3, "artem", 1), ("wedge", tk + 13.72, "artem", 1), ("kick", tk + 14.27, "artem", 1)]
     st.go(karim, tk + 14.75, (-0.30, ly - 0.25), v=0.8, face=-80.0)
@@ -1434,24 +1442,31 @@ def s4(st):
     st.go(artem, of + 0.15, (1.05, ly + 5.0), (0.95, ly + 11.8), v=1.2)
     for a in (bob, karim, artem):
         a.look(of + 0.2, None)
-    st.go(o1, of + 3.2, (-0.70, ly + 1.75), v=0.55, face=-20.0, clip="walk_slow_01")
+    st.go(o1, of + 4.3, (-0.80, ly + 5.0), (-0.60, ly + 9.0), v=1.0, clip="walk_slow_01")
     o1.look(of + 1.5, (0.3, ly + 9.0, 1.5))
     o1.look(of + 3.0, (lx, ly, 1.1))
     st.go(o2, of + 3.6, (-0.62, ly - 1.35), v=0.55, face=170.0, clip="walk_slow_01")
     # ---- cameras
     c, L = cu, st.plan.length
-    st.cam("4A", 0, c["s4_06"][1] + 0.3, [(0, (0.95, ly + 3.35, 1.52), (-0.55, ly + 0.45, 1.42), 28), (c["s4_02"][1], (0.98, ly + 2.95, 1.53), (-0.60, ly + 0.40, 1.44), 30), (tb + 0.4, (1.25, ly + 3.05, 1.55), (-0.35, ly + 0.5, 1.44), 27),
-                                         (tb + 1.7, (1.28, ly + 2.55, 1.56), (-0.25, ly + 0.50, 1.46), 27), (c["s4_04"][0], (1.18, ly - 0.55, 1.55), (-0.35, ly + 0.45, 1.46), 28), (c["s4_05"][1] + 0.4, (0.98, ly - 0.75, 1.55), ("hoodie", (0.25, 0.05, -0.06)), 31),
+    a2 = tb + 2.05
+    st.cam("4A", 0, a2, [(0, (-0.42, ly + 3.55, 1.50), (-0.58, ly + 0.40, 1.42), 28), (c["s4_02"][1], (-0.30, ly + 3.10, 1.52), (-0.62, ly + 0.35, 1.44), 31), (tb + 0.5, (-0.24, ly + 3.02, 1.54), (-0.42, ly + 0.4, 1.44), 30),
+                         (a2, (0.02, ly + 2.75, 1.55), (-0.28, ly + 0.45, 1.46), 28)], walk=0.8, fstop=5.6, shake=1.1, focus=[(0, "hoodie"), (tb + 1.3, "bob")])
+    st.cam("4A2", a2, c["s4_06"][1] + 0.3, [(a2, (1.24, ly - 0.42, 1.55), (-0.30, ly + 0.50, 1.46), 27), (c["s4_04"][0] + 0.4, (1.18, ly - 0.55, 1.55), (-0.35, ly + 0.45, 1.46), 28), (c["s4_05"][1] + 0.4, (0.98, ly - 0.75, 1.55), ("hoodie", (0.25, 0.05, -0.06)), 31),
                                          (c["s4_06"][1] + 0.3, (0.62, ly - 0.98, 1.55), (-0.18, ly + 0.55, 1.50), 30)], walk=0.8, fstop=5.6, shake=1.1,
-           focus=[(0, "hoodie"), (tb + 1.6, "bob"), (c["s4_05"][0], "hoodie"), (c["s4_06"][0], "bob")])
+           focus=[(a2, "bob"), (c["s4_05"][0], "hoodie"), (c["s4_06"][0], "bob")])
     st.cam("4B", c["s4_06"][1] + 0.3, n0 - 0.75, [(c["s4_06"][1] + 0.3, (-0.15, ly + 1.62, 1.52), ("hoodie", (0.15, 0, -0.05)), 31), (c["s4_08"][0], (-0.05, ly + 1.68, 1.53), (-0.30, ly + 0.35, 1.50), 28), (c["s4_09"][1], (0.75, ly + 1.95, 1.54), (-0.35, ly + 0.45, 1.48), 27), (r0, (1.05, ly + 1.55, 1.54), ("hoodie", (0.22, 0.05, -0.05)), 30),
                                                  (r1 + 0.5, (0.92, ly + 1.45, 1.54), ("hoodie", (0.15, 0.03, -0.04)), 33), (n0 - 0.75, (0.98, ly + 1.95, 1.55), (-0.1, ly + 0.5, 1.50), 28)], walk=0.7, fstop=5.6, shake=1.5, focus=[(c["s4_06"][1], "hoodie"), (n0 - 1.6, "hoodie"), (n0 - 0.9, "bob")])
     b = (0.36, ly + 2.95)
-    st.cam("4C", n0 - 0.75, L, [(n0 - 0.75, (0.10, ly + 4.30, 1.52), (0.05, ly + 1.2, 1.46), 26), (tk + 0.4, (-0.16, ly + 4.72, 1.50), (-0.08, ly + 2.4, 1.44), 26), (fl + 1.2, (-0.14, ly + 4.55, 1.52), (0.0, ly + 2.4, 1.46), 27), (tk + 5.4, (-0.22, ly + 4.35, 1.50), (-0.18, ly + 1.9, 1.42), 28),
-                                (tk + 7.2, (-0.30, ly + 3.55, 1.48), (-0.72, ly + 0.35, 1.30), 30), (tk + 9.2, (-0.28, ly + 3.05, 1.46), (-0.82, ly + 0.25, 1.22), 33), (tk + 10.2, (-0.24, ly + 3.60, 1.48), (-0.62, ly + 0.4, 1.32), 29),
+    x1, x2 = tk + 6.41, tk + 10.76                       # both inside a removed piece
+    st.cam("4C", n0 - 0.75, x1, [(n0 - 0.75, (0.10, ly + 4.30, 1.52), (0.05, ly + 1.2, 1.46), 26), (tk + 0.4, (-0.16, ly + 4.72, 1.50), (-0.08, ly + 2.4, 1.44), 26), (fl + 1.2, (-0.14, ly + 4.55, 1.52), (0.0, ly + 2.4, 1.46), 27), (x1, (-0.26, ly + 4.25, 1.50), (-0.24, ly + 1.7, 1.40), 29)],
+           walk=0.7, fstop=8.0, shake=1.2, focus=[(n0, "bob"), (tk + 4.4, "bob"), (tk + 5.4, "karim")])
+    # between the two backs, face to face with him
+    st.cam("4D", x1, x2, [(x1, (0.62, ly + 0.30, 1.50), (-1.12, ly + 0.02, 1.34), 27), (tk + 7.6, (0.52, ly + 0.16, 1.46), (-1.10, ly + 0.06, 1.24), 29), (tk + 8.7, (0.48, ly + 0.10, 1.45), (-1.00, ly + 0.10, 1.20), 30), (tk + 9.5, (0.55, ly + 0.14, 1.48), (-0.95, ly + 0.08, 1.32), 28),
+                          (x2, (0.78, ly + 0.30, 1.50), (-0.95, ly + 0.0, 1.32), 27)], walk=0.5, fstop=5.6, shake=2.0, focus="hoodie")
+    st.cam("4E", x2, L, [(x2, (-0.24, ly + 4.45, 1.48), (-0.32, ly + 1.9, 1.38), 28),
                                 (tk + 12.4, (-0.20, ly + 4.40, 1.50), (-0.25, ly + 1.8, 1.42), 27), (tk + 16.5, (-0.12, ly + 4.75, 1.52), (0.10, ly + 2.5, 1.46), 26), (ew + 0.8, (-0.02, ly + 4.62, 1.52), (0.30, ly + 2.6, 1.42), 28), (of, (0.0, ly + 4.75, 1.52), (0.25, ly + 2.6, 1.46), 27),
-                                (of + 1.6, (-1.10, ly + 4.95, 1.50), (0.1, ly + 1.5, 1.38), 27), (of + 3.0, (-0.85, ly + 3.9, 1.46), (-0.95, ly + 0.3, 1.10), 29), (L, (-0.42, ly + 2.35, 1.40), (-1.05, ly + 0.05, 1.00), 33)],
-           walk=0.7, fstop=7.1, shake=1.2, focus=[(n0, "bob"), (tk + 5.8, "bob"), (tk + 7.0, "artem"), (tk + 10.6, "karim"), (tk + 12.2, "bob"), (of + 1.0, "bob"), (of + 2.4, (lx, ly, 1.1))])
+                                (of + 1.6, (-0.95, ly + 4.95, 1.50), (0.1, ly + 1.5, 1.38), 27), (of + 3.0, (-0.42, ly + 3.85, 1.46), (-0.85, ly + 0.4, 1.10), 29), (L, (-0.12, ly + 2.05, 1.38), (-1.02, ly + 0.05, 0.92), 32)],
+           walk=0.7, fstop=7.1, shake=1.2, focus=[(x2, "karim"), (tk + 13.9, "artem"), (tk + 15.2, "bob"), (of + 1.0, "bob"), (of + 2.4, (lx, ly, 1.1))])
 
 
 UPZ_ = V(0, 0, 1.0)

@@ -1243,6 +1243,8 @@ class Stage:
                 for k in range(4):
                     fc_write(arm, f'pose.bones["{b}"].rotation_quaternion', k, fr, q[:, k])
             d = a.pel[ix] / s - a.off["Pelvis"]
+            if getattr(a, "gone", None) is not None:         # behind a closed door: out of the way
+                d[ix >= a.gone * FPS, 2] -= 6.0
             loc = d @ a.rest["Pelvis"]
             for k in range(3):
                 fc_write(arm, 'pose.bones["Pelvis"].location', k, fr, loc[:, k])

@@ -591,7 +591,7 @@ class Acting(M.Stage):
         for x in drags:
             ev += [(x + 0.02, "both"), (x + 0.95, "hand")]
             self.acts.append(("inhale", x + 0.1, who, 0.7))
-        end = drop or until
+        end = min(drop or until, self.n / FPS)
 
         def lipq():
             f = M.qrot(a.WG, rows(a.rest["Head"].T @ V(0.10, -1.0, -0.16), self.n))
