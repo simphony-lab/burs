@@ -292,7 +292,13 @@ class Film(A.Acting):
                 p = self.cig_tip()[i0] if k == 0 or not hasattr(self, "_tip") else self._tip[i0]
                 if not hasattr(self, "_tip"):
                     self._tip = self.cig_tip()
+                    # the thread breaks as soon as the hand travels, otherwise it hangs in the air as separate dots
+                    v = np.linalg.norm(np.gradient(self._tip, axis=0), axis=1) * FPS
+                    self._still = np.clip(1.25 - np.convolve(np.pad(v, 4, mode="edge"), np.ones(9) / 9, "valid") / 0.28, 0, 1)
                     p = self._tip[i0]
+                amp = amp * self._still[i0]
+                if amp < 0.02:
+                    continue
                 ev.append((t, r.uniform(1.7, 2.3), p, V(0, 0, 0.10), V(0.05 * math.sin(t * 2.3) + r.gauss(0, 0.01), 0.04 * math.cos(t * 1.7), 0.46), 0.010, r.uniform(0.085, 0.13), amp, rnd))
         self._puffs(ev, f0, f1, puff_mat("smoke", (0.70, 0.73, 0.80), 0.62), "smoke")
 

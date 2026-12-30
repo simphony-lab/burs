@@ -849,7 +849,7 @@ def fur_collar(rgb=(0.36, 0.28, 0.20), n=22000, gap=0.55, r=(0.118, 0.100), z=0.
     return f
 
 
-def turtleneck(rgb=(0.055, 0.055, 0.06)):
+def turtleneck(rgb=(0.055, 0.055, 0.06), flare=0.0):
     def f(p):
         nb = p.arm.data.bones["Neck"].head_local
         hd = p.arm.data.bones["Head"].head_local
@@ -867,7 +867,8 @@ def turtleneck(rgb=(0.055, 0.055, 0.06)):
                 ry, cy = (y1 - y0) / 2, (y0 + y1) / 2
             ex = (0.030, 0.022, 0.016, 0.012, 0.008, 0.007, 0.013, 0.016)[k]
             low = (0.060, 0.030, 0.008)[k] if k < 3 else 0.0      # the collar reaches down to the jumper at the back
-            rings.append([(math.sin(a) * (rx + ex), cy - math.cos(a) * (ry + ex) + low * 0.35 * max(0, -math.cos(a)),
+            wide = (flare, flare * 0.6, flare * 0.15)[k] if k < 3 else 0.0     # and spreads sideways under the wide neck of the jumper: no gap
+            rings.append([(math.sin(a) * (rx + ex + wide * math.sin(a) ** 2), cy - math.cos(a) * (ry + ex) + low * 0.35 * max(0, -math.cos(a)),
                            z + 0.010 * -math.cos(a) - low * max(0.0, 0.25 - math.cos(a)) / 1.25) for a in
                           [2 * math.pi * i / 56 for i in range(56)]])
         ob = rings_mesh(p.name + "_tneck", rings, [wool_mat(p.name + "_tn", rgb, knit=70)], close_top=False, solid=0.003)
@@ -882,6 +883,14 @@ def turtleneck(rgb=(0.055, 0.055, 0.06)):
         k = np.clip((zt - 0.002 - co[:, 2]) / 0.016, 0, 1) * (w > 0.05) * (np.hypot(co[:, 0], co[:, 1] - cy) < 0.12)
         d = np.stack([co[:, 0] - cx, co[:, 1] - cy, np.zeros(len(co))], 1)
         p._move(p.head, (-d * (0.17 * k)[:, None]).astype(np.float32))
+        # what is under the collar is knitted too: no skin in the gap between the collar and the jumper
+        me = p.head.data
+        me.materials.append(wool_mat(p.name + "_tn2", rgb, knit=70))
+        rq = np.interp(ang, qa[o], np.hypot(q[:, 0], q[:, 1] - cy)[o])
+        deep = (w > 0.05) & (co[:, 2] < zt - 0.010) & (np.hypot(co[:, 0], co[:, 1] - cy) < rq + 0.004)
+        for q_ in me.polygons:
+            if all(deep[v] for v in q_.vertices):
+                q_.material_index = len(me.materials) - 1
         # nape and base of the throat under the collar are knitwear (never anything near the chin)
         me = p.head.data
         me.materials.append(wool_mat(p.name + "_tn2", rgb, knit=0))
@@ -905,7 +914,7 @@ CAST = {
                  cloth_rough=0.7),
     "karim": dict(body="m17", head="m11", tex="karim", scale=0.975, inflate=0.004, hat=cap8(), cloth_rough=0.75),
     "artem": dict(body="m02", head="m01", tex="artem", scale=0.965, hat=cap8((0.05, 0.05, 0.055), (0.16, 0.16, 0.17)),
-                  extras=[turtleneck()], sheen=0.15),
+                  extras=[turtleneck(flare=0.026)], sheen=0.15),
     "maxim": dict(body="m10", head="m16", tex="maxim", scale=0.95, inflate=0.006, headscale=1.04, cloth_rough=0.6),
     "hoodie": dict(body="m20", head="m06", tex="hoodie", scale=0.90, headscale=1.07),
     "friend0": dict(body="m12", head="med", tex="friend0", scale=0.94, inflate=0.006),

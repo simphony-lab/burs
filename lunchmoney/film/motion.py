@@ -317,7 +317,7 @@ class Actor:
 
     def hold(self, side, t0, t1, kind, fade=(0.5, 0.5)):
         self.reaches.append(dict(side=side, t0=t0, t1=t1, hold=kind, fade=fade, curl=0.35, palm=None, fingers=None,
-                                 elbow=(0.7, -0.75, 0.1), w=1.0))
+                                 elbow=(0.85, 0.30, -0.45) if kind.startswith("cross") else (0.7, -0.75, 0.1), w=1.0))
 
     def curl(self, side, t0, t1, amt, fade=0.2):
         self.curls.append((side, t0, t1, amt, fade))
