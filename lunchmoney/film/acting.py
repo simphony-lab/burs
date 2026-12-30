@@ -372,7 +372,7 @@ class Acting(M.Stage):
         k.busy.append((t - 0.3, H + 0.6))
         return dict(A=A, B=B, C=C, D=D, E=E, G=G, H=H, stash=c4, end=c5)
 
-    def lay_money(self, kid, coll, t, ks, cs, spot, what="mix", dig=0.8, sweep=1.1):
+    def lay_money(self, kid, coll, t, ks, cs, spot, what="mix", dig=0.8, sweep=1.1, lean=17):
         """The pupil puts the money on the table and pushes it over; the collector sweeps it up into his pocket."""
         k, c = self.actors[kid], self.actors[coll]
         sg, cg = (1 if ks == "L" else -1), (1 if cs == "L" else -1)
@@ -395,7 +395,7 @@ class Acting(M.Stage):
             f = self.dirs(k, (0, 1, 0))
             put = k.hand(ks).wrist("fan", rows(spot + V(0, 0, 0.026), self.n), self.dirs(k, (0, 1, -0.05)), rows(V(0, 0, -1.0), self.n))
             return self.path([(t, way), (A, pk), (B, pk), (B + 0.3, way), (E, put), (E + 0.12, spot - f * 0.11 + UPZ * 0.045),
-                              (G, far - f * 0.11 + UPZ * 0.045), (G + 0.7, self.loc(k, (0.12 * sg, 0.20, 0.26)))])
+                              (G, far - f * 0.11 + UPZ * 0.045), (G + 0.7, self.loc(k, (0.27 * sg, 0.16, 0.24)))])
 
         def cpath(_):
             d = M.norm((self.sh(c, cs) - far) * V(1, 1, 0))
@@ -413,7 +413,9 @@ class Acting(M.Stage):
         k.pose(ks, E + 0.05, G + 0.9, "open", 0.2)
         c.pose(cs, G - 0.4, c1 + 0.02, "open", 0.25)
         c.pose(cs, c1 - 0.18, c4 + 0.2, "fan", 0.2)
-        c.lean(G - 0.4, c1 + 0.4, 17, 0, 0.45)
+        c.lean(G - 0.4, c1 + 0.4, lean, 0, 0.45)
+        if lean > 20:
+            c.zoff.append((G - 0.4, c1 + 0.4, -0.07, 0.45))
         k.look(t, (kid, f"{ks} Hand"))
         k.look(G + 0.2, coll)
         c.look(E - 0.2, tuple(spot))
@@ -776,6 +778,8 @@ class Acting(M.Stage):
         def place():
             return self.loc(a, (0, 0.335, h)), a.yaw - a.yaw[min(self.n - 1, max(0, int(t0 * FPS)))]
         base = np.array(objs[0].location)
+        if t0 > 0:
+            a.lean(t0 - 0.55, t0 + 0.45, 19, 0, 0.4)
         self.follow(objs, t0, t1, place, fade=lift)
         for s in "LR":
             sg = 1 if s == "L" else -1

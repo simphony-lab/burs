@@ -363,8 +363,10 @@ class Crowd:
     """Pupils far from the action: a dozen animated originals, shown many times (one costs almost nothing to render). They eat,
     look around, talk; clothes get another colour in every copy."""
 
-    def __init__(self, st, seats, n=14, seed=1, after=None):
+    def __init__(self, st, seats, n=14, seed=1, up=None, off=None):
+        """up: moment after which half of them stand up one after another; off: (moment, share) - so many have left by then."""
         self.st = A.Acting(st.plan)
+        self.st.acts, self.st.gives, self.st.set = [], [], None
         self.st.tables = [(-1.2, 1.2, -0.955, -0.155, 0.735)]
         self.cols = []
         r = random.Random(seed)
@@ -374,16 +376,21 @@ class Crowd:
             a = self.st.add(P.make(f"crowd{seed}_{i}", P.EXTRAS[(i * 5 + seed) % len(P.EXTRAS)], detail=False), (0, 0, 0), 0.0, base=M.SITS[i % len(M.SITS)])
             a.main, a.busy = False, []
             sit_height(a)
-            rest_hands(self.st, a)
+            tu = up + 0.6 + 0.42 * i + r.uniform(0, 0.5) if up is not None and i % 5 not in (1, 3) else 1e6
+            rest_hands(self.st, a, tu)
             vary(a)
             t = -0.5
             while t < st.n / FPS:
                 a.look(t, r.choice([(0.0, -0.45, 0.78), (0.0, -0.45, 0.78), (r.uniform(-1.6, 1.6), -1.0, 1.15), (r.choice((-1.5, 1.5)), 0.1, 1.15), (r.uniform(-4, 4), -6, 1.3)]))
                 t += r.uniform(1.5, 4.5)
+            if tu < 1e5:
+                a.at, a.yaw_at = np.zeros(2), 0.0
+                t1, at = self.st.rise(a.name, tu, i)
+                self.st.actors[a.name].root_ev.append(("walk", t1 + 0.3, t1 + 2.6, [at + np.array([0.0, 0.42]), at + np.array([(-1) ** i * 0.55, 0.52])], None, "walk_slow_01"))
             if i % 3:
-                eat(self.st, a, 0, st.n / FPS, fork=True)
+                eat(self.st, a, 0, min(tu, st.n / FPS), fork=True)
             else:
-                a.play(r.uniform(0, 4), 1e6, r.choice(["gestic_talk_neutral_02", "gestic_talk_relaxed_01", "gestic_talk_excited_01"]), r.uniform(0, 9), mask=M.ARMS, w=0.55)
+                a.play(r.uniform(0, 4), min(tu, 1e6), r.choice(["gestic_talk_neutral_02", "gestic_talk_relaxed_01", "gestic_talk_excited_01"]), r.uniform(0, 9), mask=M.ARMS, w=0.55)
             col = bpy.data.collections.new(f"crowd{seed}_{i}")
             for ob in set(main.objects) - before:
                 main.objects.unlink(ob)
@@ -399,6 +406,11 @@ class Crowd:
             e.instance_collection = self.cols[order[k % n]]
             e.location = (x, y, 0)
             e.rotation_euler = (0, 0, math.radians(yaw + r.uniform(-4, 4)))
+            if off is not None and r.random() < off[1]:
+                f = int(off[0] * FPS) + 1
+                e.keyframe_insert("location", index=2, frame=f - 1)
+                e.location.z = -60
+                e.keyframe_insert("location", index=2, frame=f)
 
     def solve(self, n):
         self.st.solve()
@@ -811,9 +823,7 @@ def rest_hands(st, a, t1=1e6):
     for sd in "LR":
         sg = 1 if sd == "L" else -1
         lap = r.random() < (0.35 if sd == "L" else 0.12)
-        lx, ly, ph = r.uniform(0.225, 0.27), r.uniform(0.19, 0.30), r.uniform(0, 6)
-        if not lap and r.random() < 0.3:
-            lx, ly = r.uniform(0.05, 0.12), 0.165      # in front of the tray, on the edge of the table
+        lx, ly, ph = r.uniform(0.272, 0.305), r.uniform(0.17, 0.27), r.uniform(0, 6)
 
         def keys(sv, sg=sg, lap=lap, lx=lx, ly=ly, ph=ph):
             L, F = A.Acting.axes(st, sv)
@@ -821,7 +831,7 @@ def rest_hands(st, a, t1=1e6):
             p = p + L * (0.008 * np.sin(T * 0.7 + ph))[:, None] + F * (0.010 * np.sin(T * 0.43 + ph * 2))[:, None]
             p[:, 2] = sv.PG["Pelvis"][:, 2] + 0.095 * sv.s if lap else 0.735 + 0.036
             return p
-        a.reach(sd, -9.0, t1, keys, palm=V(0, 0, -1), fingers=lambda sv, sg=sg: A.Acting.dirs(st, sv, (-0.45 * sg, 1.0, 0.0)), curl=0.28 + 0.2 * r.random(), fade=(0.1, 0.5),
+        a.reach(sd, -9.0, t1, keys, palm=V(0, 0, -1), fingers=lambda sv, sg=sg: A.Acting.dirs(st, sv, (-0.45 * sg if lap else -0.06 * sg, 1.0, 0.0)), curl=0.28 + 0.2 * r.random(), fade=(0.1, 0.5),
                 elbow=(0.75, -0.55, -0.35), w=0.94)
 
 
@@ -912,11 +922,11 @@ def seating(real, share=0.62, seed=3):
     return {(ti, k) for ti, ks in real.items() for k in ks} | far, far
 
 
-def fill(st, K, far, n=14, seed=3):
+def fill(st, K, far, n=14, seed=3, **kw):
     """Everybody else in the canteen: a dozen animated pupils shown many times, far from the action."""
     if LITE:
         return
-    st.crowds.append(Crowd(st, [K.seat(ti, k) for ti, k in sorted(far)], n=n, seed=seed))
+    st.crowds.append(Crowd(st, [K.seat(ti, k) for ti, k in sorted(far)], n=n, seed=seed, **kw))
 
 
 # ============================================================================ scene 3: three tables
@@ -934,7 +944,7 @@ def s3(st):
     kid3, b1, b2 = kid(1, 3, 4, "kid3"), kid(1, 1, 5, "t1a"), kid(1, 2, 6, "t1b")
     kid4, kid5, c1, c2 = kid(2, 3, 8, "kid4"), kid(2, 1, 11, "kid5"), kid(2, 2, 9, "t2a"), kid(2, 0, 10, "t2b")
     t0, t1, t2 = ["kid1", "kid2", "t0a", "t0b"], ["kid3", "t1a", "t1b"], ["kid4", "kid5", "t2a", "t2b"]
-    front = [kid(3, k, i, f"t3{k}").name for k, i in ((0, 13), (1, 15), (2, 1), (3, 7))]
+    front = [kid(3, k, i, f"t3{k}").name for k, i in ((0, 15), (1, 13), (2, 1), (3, 7))]
     side = [kid(4, k, i, f"t4{k}", False).name for k, i in ((1, 12), (2, 8), (3, 9))] + [kid(5, k, i, f"t5{k}", False).name for k, i in ((0, 2), (1, 4), (3, 14))]
     L = st.plan.length
     for g, e in ((t0, 4.5), (t1, 28), (t2, 45), (front, 1.6), (side[:3], 3.0), (side[3:], 60)):
@@ -1471,7 +1481,230 @@ def s4(st):
 
 UPZ_ = V(0, 0, 1.0)
 
-BUILD = {"s1": s1, "s2": s2, "s3": s3, "s4": s4}
+# ============================================================================ scene 5: the end of the break
+
+def s5(st):
+    cu, ev, s = st.cu, st.ev, st.say
+    c, L = cu, st.plan.length
+    G_ = S.Canteen.layout()
+    tA, tB, tC = (G_.index(q) for q in ((2.75, 15.4), (-2.75, 18.15), (2.75, 18.15)))
+    real = {0: (0, 2), 1: (1, 2, 3), 2: (0, 1, 3), 3: (0, 1, 2), 5: (0, 1, 2, 3), tA: (0, 1, 3), tB: (0, 1, 3), tC: (0, 2)}
+    taken, far = seating(real, seed=5)
+    st.set = K = S.Canteen(taken)
+    st.tables = K.tables
+    T = K.TABLES
+    kid = lambda ti, k, i, n=None, d=False: seat_kid(st, K, ti, k, i, n, detail=d)
+    bell, tp, tpan = ev["bell"], ev["pay"], ev["pan"]
+    c1, c2 = tpan + 1.97, tpan + 3.25                          # inside the removed pieces
+    x1, x2 = ev["exit"] + 2.32, ev["exit"] + 4.30
+    kid6, kid7 = kid(3, 2, 1, "kid6", True), kid(3, 0, 15, "kid7", True)
+    kid(3, 1, 13, "t3x", True)
+    P_ = [kid(5, k, i, f"p{k}", True) for k, i in ((0, 2), (1, 4), (2, 9), (3, 14))]
+    pn = [a.name for a in P_]
+    for ti, ks in real.items():
+        if ti in (3, 5):
+            continue
+        names = [kid(ti, k, (ti * 5 + k * 3 + 6) % 16, f"r{ti}_{k}", ti in (2, tA)).name for k in ks]
+        neighbours(st, names, t1=bell + 0.6)
+    neighbours(st, pn, t1=tpan + 1.2)
+    fill(st, K, far, up=bell, off=(x1, 0.80))
+    folk = standing_life(st, K) or []
+    H = lambda ti, k: kid_hand(K, ti, k)
+
+    # ---- 5A: two of them whisper; behind them in the door those three appear
+    bob = st.cast("bob", (-0.15, -3.9), 180, base="idle_neutral_03")
+    artem = st.cast("artem", (0.55, -4.9), 180, base="idle_neutral_07")
+    karim = st.cast("karim", (-0.80, -4.6), 180, base="idle_waiting_02")
+    trio = (bob, artem, karim)
+    t0 = tpan - 8.0 / 1.05
+    st.go(bob, t0, (-0.12, 1.0), (0.05, 7.2), v=1.05, clip="walk_cool_01")
+    st.go(artem, t0 + 0.05, (0.50, 0.2), (0.75, 6.4), v=1.06)
+    st.go(karim, t0 + 0.10, (-0.62, 0.4), (-0.72, 6.6), v=1.05)
+    st.hands(karim, -1, tpan + 1.4, "jacket", "jacket")
+    st.hands(bob, -1, tpan + 4.0, "pocket", "pocket")
+    kid6.look(0.0, ("kid7", "Head"))
+    kid6.look(0.5, "bob")
+    kid7.look(0.0, tuple(V(kid7.pos0[0], kid7.pos0[1] + 0.33, 0.78)))
+    s("s5_01", "kid6", ["kid7"], nods=False, look_t=9)
+    kid6.looks = [l for l in kid6.looks if l[0] > -1]
+    kid6.look(c["s5_01"][0] + 0.9, "kid7")
+    kid6.lean(0.7, c["s5_03"][1] - 0.4, 15, 0, 0.6)
+    kid7.lean(c["s5_01"][1] - 0.2, c["s5_03"][1] - 0.2, 12, 0, 0.6)
+    kid7.twist(c["s5_01"][1] - 0.35, c["s5_02"][0] + 0.15, 30, 0.4)
+    kid7.look(c["s5_01"][1] - 0.3, "bob")                    # one glance over the shoulder, and back at once
+    s("s5_02", "kid6", ["kid6"], nods=False)
+    s("s5_03", "kid7", ["kid7"], nods=False)
+    kid6.look(c["s5_03"][0] + 1.7, "bob")
+    kid6.look(c["s5_03"][0] + 2.3, "kid7")
+    for a, d in ((kid6, 0.0), (kid7, 0.15)):
+        a.expr(0.3, 45, worry=0.55)
+        a.look(c["s5_03"][1] - 0.25 + d, tuple(V(a.pos0[0], T[3][1] + (0.25 if a is kid6 else -0.25), 0.77)))
+        a.look(tpan + 1.5 + d, "bob")
+        a.busy.append((0, tpan + 2))
+    eat(st, st.actors["t3x"], 0, tpan + 3, item=item(K, 3, 1, "fork"))
+    bob.look(tpan - 1.5, "kid7")
+    bob.look(tpan - 0.2, None)
+    # ---- the camera goes with them (jump cuts), to the table by the pillar
+    for a, d, off in ((bob, (0.02, 0.0), 0.0), (artem, (0.72, -0.9), 0.03), (karim, (-0.74, -0.7), 0.05)):
+        a.jump(c1, (d[0], 9.2 + d[1]), 180.0)
+        a.at, a.yaw_at = np.array((d[0], 9.2 + d[1])), 180.0
+        st.go(a, c1 + 0.02 + off, (d[0], 11.4 + d[1]), v=1.10, clip="walk_cool_01" if a is bob else None)
+        a.jump(c2, (d[0] - 0.3, 12.9 + d[1]), 178.0)
+        a.at, a.yaw_at = np.array((d[0] - 0.3, 12.9 + d[1])), 178.0
+    x, y = T[5]
+    tb = st.go(bob, c2 + 0.02, (-0.45, 14.2), (x + 1.32, y), v=1.10, face=(x, y), clip="walk_cool_01")
+    st.go(artem, c2 + 0.05, (0.15, 14.3), (-0.6, y + 0.9), post(K, 5, 1, True), v=1.30, face=(x + 0.4, y + 0.5))
+    st.go(karim, c2 + 0.08, (-0.95, 13.2), post(K, 5, -1, True), v=1.02, face=(x + 0.4, y - 0.5))
+    for q in (1, 2, 0):
+        neighbours(st, [f"r{q}_{k}" for k in real[q]], c1 - 1.0, c2, seed="z")
+    st.look_at(pn, "bob", c2 + 0.5, 0.8)
+    for a in P_:
+        a.expr(c2, bell + 2, worry=0.5)
+    s("s5_04", "p3", ["p1"], nods=False)
+    # nobody answers; they already reach for their pockets
+    for n, d in (("p1", 0.1), ("p0", 0.3), ("p2", 0.15), ("p3", 0.05)):
+        st.actors[n].look(c["s5_04"][1] + d, tuple(V(st.actors[n].pos0[0], y, 0.76)))
+    q1 = st.collect("p3", "artem", tp - 0.5, H(5, 3), "R", "notes", dig=0.95, count=0.55)
+    q2 = st.collect("p1", "karim", tp + 0.15, H(5, 1), "R", "coins", dig=1.0, count=0.6)
+    pa, pk = (x + 0.02, y + 0.99), (x + 0.02, y - 0.99)
+    st.go(artem, q1["G"] + 0.75, pa, v=0.80, face=(x - 0.05, y))
+    st.go(karim, q2["G"] + 0.75, pk, v=0.80, face=(x - 0.05, y))
+    st.lay_money("p2", "artem", tp + 2.25, H(5, 2), "R", (x - 0.03, y + 0.27, 0.737), lean=31)
+    st.lay_money("p0", "karim", tp + 3.05, H(5, 0), "R", (x - 0.03, y - 0.27, 0.737), lean=31)
+    bob.look(tp + 0.3, "p3")
+    bob.look(tp + 2.6, "p1")
+    bob.look(tp + 4.4, (4.0, 20.0, 1.3))
+    bob.look(tp + 5.9, "p0")
+    bob.nod(tp + 6.2, 5)
+    st.hands(bob, tb - 0.2, c["s5_07"][0] - 0.3, "pocket", "pocket")
+    s("s5_05", "p0", [], nods=False)
+    st.shoulder("karim", "p0", c["s5_05"][0] - 0.75, c["s5_05"][1] + 0.75, "L", pats=(c["s5_05"][0] + 0.12, c["s5_05"][0] + 0.50))
+    st.go(artem, c["s5_06"][0] - 0.55, (x + 0.75, y + 1.15), v=0.95, face="bob")
+    s("s5_06", "bob", ["bob", "karim"], gesture=0.75, clip="gestic_talk_neutral_01", off=5.0)
+    bob.look(c["s5_06"][0] + 1.5, "p3")
+    artem.expr(c["s5_06"][0], c["s5_06"][1] + 1, smirk=0.6)
+    s("s5_07", (3.0, 19.0, 1.4), ["artem", "karim"], nods=False)
+    st.go(bob, c["s5_07"][0] - 0.25, (-0.55, y - 0.05), v=0.70, face=0.0, clip="walk_slow_01")
+    st.go(karim, c["s5_07"][0] + 0.6, (-0.9, y - 1.0), (0.30, y + 0.30), v=1.15, face=8.0)
+    st.go(artem, c["s5_07"][0] + 0.9, (-1.30, y + 0.55), v=0.85, face=-14.0)
+    for n in pn:
+        st.actors[n].look(c["s5_07"][1], tuple(V(st.actors[n].pos0[0], y, 0.76)))
+
+    # ---- the bell: everybody gets up in his own way, the stream goes round the three
+    def leave(ti, k, t, var, south=True, tray=False, lane=1.35, v=1.15, name=None):
+        a = st.actors[name or f"r{ti}_{k}"]
+        a.looks = [l for l in a.looks if l[0] < t - 0.3]
+        t1, at = st.rise(a.name, t, var, ti, k)
+        X, Y = T[ti]
+        sg, sd = (1 if X > 0 else -1), K.SEATS[k][1]
+        row = Y + sd * 1.36
+        if tray:
+            st.tray_walk(a, t1 + 0.05, None, [o for o in K.meals[(ti, k)] if not o.name.startswith("napkin")], h=0.16)
+            t1 += 0.75
+        else:
+            a.look(t - 0.1, tuple(V(a.pos0[0], Y, 0.8)))
+        a.look(t1, None)
+        end = [(sg * lane, row - 2.0), (sg * lane, 6.0), (sg * 0.45, 1.0), (sg * 0.4, -3.0)] if south else [(sg * lane, row + 2.0), (sg * (lane - 0.2), 30.8)]
+        te = st.go(a, t1 - 0.15, (at[0], row - sd * 0.12), (sg * (lane + 0.15), row), *end, v=v)
+        a.move_from = t1 - 0.1
+        st.movers.append(a)
+        if south:
+            a.gone = te - 0.2
+        return a, t1
+    rest = lambda n, t: rest_hands(st, st.actors[n], t)
+    for ti, ks in real.items():
+        for k in ks:
+            n = {3: {2: "kid6", 0: "kid7", 1: "t3x"}, 5: {j: f"p{j}" for j in range(4)}}.get(ti, {}).get(k, f"r{ti}_{k}")
+            a = st.actors[n]
+            rest(n, bell + 40)
+            if ti not in (3, 5):
+                eat(st, a, 0, bell - 0.5, fork=(ti, k) in ((tB, 3), (5, 2)), item=None if (ti, k) in ((tB, 3), (5, 2)) else item(K, ti, k, "fork"))
+    st.wipe("p0", bell + 0.75, 1.5)
+    leave(5, 0, bell + 2.75, 0, name="p0", lane=1.55)
+    leave(5, 2, bell + 1.5, 2, south=False, tray=True, name="p2", v=1.05)
+    leave(5, 3, bell + 4.3, 4, name="p3", lane=1.65)
+    gl = item(K, 5, 1, "glass") or item(K, 5, 1, "compote") or item(K, 5, 1, "tea")
+    if gl is not None:
+        st.drink("p1", bell + 1.0, gl)
+    P_[1].look(bell + 4.0, "bob")
+    P_[1].look(bell + 5.0, tuple(V(x + 0.4, y, 0.76)))
+    leave(2, 0, bell + 0.7, 1, lane=1.30, v=1.3)
+    leave(2, 1, bell + 2.3, 5, lane=1.60)
+    leave(tA, 0, bell + 0.95, 3, lane=1.45, v=1.25)
+    leave(tA, 1, bell + 2.9, 0, lane=1.25)
+    leave(tB, 1, bell + 1.1, 2, lane=1.75, v=1.25)
+    leave(tB, 3, bell + 2.0, 1, south=False, tray=True, lane=1.5, v=1.0)
+    st.wipe(f"r{tB}_0", bell + 1.2, 1.4)
+    leave(tB, 0, bell + 3.2, 5, lane=1.55)
+    leave(tC, 0, bell + 1.7, 4, lane=1.5, v=1.2)
+    leave(tC, 2, bell + 3.5, 0, lane=1.3)
+    leave(1, 1, bell + 0.8, 1, lane=1.5)
+    leave(1, 2, bell + 1.9, 3, lane=1.6)
+    leave(0, 0, bell + 1.2, 4, lane=1.5)
+    leave(0, 2, bell + 2.4, 0, lane=1.5)
+    r = random.Random(4)
+    for a in folk:                                            # those on their feet go as well
+        if a.name[0] == "g" and abs(a.pos0[0]) < 6:
+            t = bell + r.uniform(0.4, 2.6)
+            sg = 1 if a.pos0[0] > 0 else -1
+            te = st.go(a, t, (sg * r.uniform(1.2, 1.8), a.pos0[1] - 2.0), (sg * r.uniform(1.2, 1.8), 6.0), (sg * 0.5, 1.0), (sg * 0.45, -3.0), v=r.uniform(1.1, 1.4))
+            a.look(t, None)
+            a.move_from, a.gone = t, te - 0.2
+            st.movers.append(a)
+    # the three stand still in the middle of it
+    bob.look(c["s5_07"][1] + 0.5, None)
+    bob.look(bell + 0.5, f"r{tA}_0")
+    st.fix_hat("bob", bell + 1.9)
+    bob.look(bell + 4.7, "p0")
+    karim.look(bell + 0.7, "r2_0")
+    karim.look(bell + 3.0, f"r{tC}_0")
+    artem.look(bell + 0.9, "p2")
+    artem.look(bell + 3.2, f"r{tB}_1")
+    st.hands(artem, bell - 0.6, c["s5_10"][1], "pocket", "pocket")
+    st.hands(karim, bell - 0.4, 1e6, "jacket", "jacket")
+    s("s5_08", "artem", ["artem", "karim"], nods=False, look_t=0.4)
+    bob.look(c["s5_08"][0] + 1.3, "karim")
+    s("s5_09", "bob", ["bob", "artem"], nods=False)
+    s("s5_10", "karim", ["karim", "artem"], nods=False)
+    bob.expr(c["s5_10"][0], L, smirk=0.55)
+    karim.expr(c["s5_10"][1], L, smirk=0.4)
+    st.hands(bob, bell + 5.4, 1e6, "pocket", "pocket")
+    # ---- they go; the last picture is the first one: the same two at the same table
+    te = ev["exit"]
+    st.go(bob, te, (-0.35, 10.0), v=1.10, clip="walk_cool_01")
+    st.go(karim, te + 0.12, (0.45, 10.6), v=1.10)
+    st.go(artem, te + 0.18, (-1.15, 10.8), v=1.10)
+    for a in trio:
+        a.look(te + 0.05, None)
+    for a, d in ((bob, (-0.05, 0.0)), (karim, (0.68, 0.75)), (artem, (-0.75, 0.95))):
+        a.jump(x1, (d[0], 7.9 + d[1]), 0.0)
+        a.at, a.yaw_at = np.array((d[0], 7.9 + d[1])), 0.0
+        st.go(a, x1 + 0.01, (d[0], 4.5 + d[1]), v=1.10, clip="walk_cool_01" if a is bob else None)
+        a.jump(x2, (d[0], 2.6 + d[1]), 0.0)
+        a.at, a.yaw_at = np.array((d[0], 2.6 + d[1])), 0.0
+        st.go(a, x2 + 0.01, (d[0] * 0.8, 0.2 + d[1]), (d[0] * 0.8, -3.5 + d[1] * 0.4), v=1.10, clip="walk_cool_01" if a is bob else None)
+    for a, d in ((kid6, 0.0), (kid7, 0.1)):
+        q = tuple(V(a.pos0[0], T[3][1] + (0.25 if a is kid6 else -0.25), 0.77))
+        a.looks = [l for l in a.looks if l[0] < tpan + 4]
+        a.look(tpan + 4, q)
+        a.look(x2 + 0.35 + d, "bob" if a is kid6 else "kid6")
+    kid6.look(x2 + 1.7, "kid7")
+    kid7.lean(x2 + 1.2, L + 1, -7, 0, 0.7)
+    # ---- cameras
+    ring = [((4.25, 6.05, 1.22), (1.62, 3.55, 1.04), 30), ((4.02, 5.86, 1.24), (1.62, 3.55, 1.06), 32)]
+    st.cam("5A", 0, c1, [(0, *ring[0]), (tpan - 1.6, *ring[1]), (tpan + 0.2, (3.98, 5.82, 1.28), (1.05, 4.10, 1.22), 31), (c1, (3.90, 5.75, 1.38), (0.15, 6.4, 1.36), 29)], walk=0.5, fstop=4.5, shake=1.1,
+           focus=[(0, "kid6"), (c["s5_02"][0] - 0.2, "kid7"), (c["s5_03"][0], "kid6"), (c["s5_03"][1] - 0.4, "kid6"), (tpan + 0.2, "bob")])
+    st.cam("5B", c1, c2, [(c1, (0.62, 6.1, 1.60), ("bob", (0.10, 0, -0.12)), 27), (c2, (0.66, 7.6, 1.60), ("bob", (0.05, 0, -0.12)), 27)], walk=1.1, fstop=6.3, focus="bob", shake=1.5)
+    st.cam("5C", c2, bell - 0.05, [(c2, (0.75, 11.1, 1.58), ("bob", (0.05, 0, -0.10)), 27), (tb - 0.3, (0.45, 13.0, 1.56), (-1.9, 15.4, 1.22), 27), (tp + 1.4, (0.05, 13.55, 1.52), (-2.10, 15.30, 1.12), 29), (tp + 1.45 + 0.35, (-4.02, 14.10, 1.50), (-2.40, 15.60, 1.05), 28),
+                                   (tp + 4.4, (-4.05, 14.25, 1.50), (-2.55, 15.55, 0.98), 29), (tp + 7.6, (-4.02, 14.45, 1.50), (-2.5, 15.25, 1.10), 29), (c["s5_06"][0] + 0.3, (-3.95, 14.55, 1.50), (-1.9, 15.75, 1.30), 28), (c["s5_07"][0] + 0.4, (-3.85, 14.50, 1.52), (-1.5, 15.45, 1.38), 28), (bell - 0.05, (-3.75, 14.45, 1.54), (-0.9, 15.35, 1.42), 28)],
+           walk=0.7, fstop=6.3, shake=1.2, focus=[(c2, "bob"), (tp + 1.3, "p3"), (tp + 4.0, "p2"), (tp + 6.0, "p0"), (c["s5_05"][0], "karim"), (c["s5_06"][0], "artem"), (c["s5_07"][0] - 0.1, "bob")])
+    st.cam("5D", bell - 0.05, x1, [(bell - 0.05, (0.35, 10.9, 1.50), (-0.35, 15.3, 1.32), 26), (bell + 5.6, (0.10, 11.9, 1.52), (-0.42, 15.3, 1.40), 27), (c["s5_08"][0] + 0.6, (0.02, 12.7, 1.54), (-0.45, 15.3, 1.46), 28), (c["s5_10"][1], (-0.10, 13.1, 1.55), (-0.46, 15.3, 1.48), 30),
+                                  (te + 0.6, (0.0, 12.6, 1.54), ("bob", (0.05, 0, -0.10)), 28), (x1, (0.45, 9.6, 1.50), ("bob", (0.10, 0, -0.12)), 27)], walk=0.7, fstop=6.3, shake=1.1, focus="bob")
+    st.cam("5E", x1, L, [(x1, *ring[1]), (x2, *ring[1]), (L, (3.82, 5.70, 1.24), (1.62, 3.55, 1.08), 34)], walk=0.4, fstop=4.0, shake=1.0,
+           focus=[(x1, "bob"), (x2 + 0.1, "bob"), (x2 + 0.9, "kid7")])
+
+
+BUILD = {"s1": s1, "s2": s2, "s3": s3, "s4": s4, "s5": s5}
 
 
 def build(scene, f0, f1):
