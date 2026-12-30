@@ -13,6 +13,8 @@ from people import ASSETS, seed_of
 
 FPS = 24.0
 _Z = np.load(os.path.join(ASSETS, "clips.npz"))
+_ZC = np.load(os.path.join(ASSETS, "cmu.npz"))      # real two-person motion, see pack_cmu.py
+_CMU = {k.split("|")[0] for k in _ZC.files}
 BODY = [str(b) for b in _Z["bones"]]
 BI = {b: i for i, b in enumerate(BODY)}
 _clips = {}
@@ -20,19 +22,29 @@ _clips = {}
 
 def clip(name):
     if name not in _clips:
-        q = _Z[name + "|q"].astype(np.float64)
+        Z = _ZC if name in _CMU else _Z
+        q = Z[name + "|q"].astype(np.float64)
         q /= np.linalg.norm(q, axis=2, keepdims=True)
-        _clips[name] = (q, _Z[name + "|x"].astype(np.float64))
+        _clips[name] = (q, Z[name + "|x"].astype(np.float64))
     return _clips[name]
+
+
+def clip_yaw(name):
+    return _ZC[name + "|y"].astype(np.float64)
 
 
 # ============================================================================ quaternion arrays (w, x, y, z)
 
 def qmul(a, b):
-    w1, x1, y1, z1 = np.moveaxis(a, -1, 0)
-    w2, x2, y2, z2 = np.moveaxis(b, -1, 0)
-    return np.stack([w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2, w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
-                     w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2, w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2], -1)
+    w1, x1, y1, z1 = a[..., 0], a[..., 1], a[..., 2], a[..., 3]
+    w2, x2, y2, z2 = b[..., 0], b[..., 1], b[..., 2], b[..., 3]
+    w = w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2
+    o = np.empty(w.shape + (4,))
+    o[..., 0] = w
+    o[..., 1] = w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2
+    o[..., 2] = w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2
+    o[..., 3] = w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2
+    return o
 
 
 def qinv(a):
@@ -40,10 +52,15 @@ def qinv(a):
 
 
 def qrot(q, v):
-    u = q[..., 1:]
-    v = np.broadcast_to(v, u.shape)
-    t = 2 * np.cross(u, v)
-    return v + q[..., :1] * t + np.cross(u, t)
+    w, x, y, z = q[..., 0], q[..., 1], q[..., 2], q[..., 3]
+    v = np.asarray(v)
+    a, b, c = v[..., 0], v[..., 1], v[..., 2]
+    tx, ty, tz = 2 * (y * c - z * b), 2 * (z * a - x * c), 2 * (x * b - y * a)
+    r = np.empty(np.broadcast_shapes(q.shape[:-1], v.shape[:-1]) + (3,))
+    r[..., 0] = a + w * tx + y * tz - z * ty
+    r[..., 1] = b + w * ty + z * tx - x * tz
+    r[..., 2] = c + w * tz + x * ty - y * tx
+    return r
 
 
 def qaxis(axis, ang):
@@ -92,6 +109,23 @@ def smooth(x):
     return x * x * (3 - 2 * x)
 
 
+def keypath(keys, tt, n, sl=None):
+    """Smooth path through (time, point) keys; a point may also be a whole (n, 3) track (then it is followed between keys)."""
+    kt = np.array([k[0] for k in keys], np.float64)
+    m = len(tt)
+    K = []
+    for k in keys:
+        v = np.asarray(k[1], np.float64)
+        K.append(np.repeat(v[None], m, 0) if v.ndim == 1 else (v[sl] if sl is not None else v))
+    if len(K) == 1:
+        return K[0].copy()
+    j = np.clip(np.searchsorted(kt, tt, side="right") - 1, 0, len(kt) - 2)
+    u = smooth((tt - kt[j]) / np.maximum(1e-6, kt[j + 1] - kt[j]))[:, None]
+    K = np.stack(K)
+    i = np.arange(m)
+    return K[j, i] * (1 - u) + K[j + 1, i] * u
+
+
 def spring(x, w, x0=None):
     """Critically damped follow (frame-rate exact), x: (F,) or (F,k)."""
     x = np.asarray(x, np.float64)
@@ -107,6 +141,27 @@ def spring(x, w, x0=None):
         p = x[i] + (d + tmp) * e
         y[i] = p
     return y
+
+
+def turnto(x, w, vmax, x0=None):
+    """Follow a heading like a person turns: soft start, limited speed, soft stop."""
+    y = np.empty_like(np.asarray(x, np.float64))
+    p = float(x[0] if x0 is None else x0)
+    v, dt = 0.0, 1 / FPS
+    for i in range(len(x)):
+        a = w * w * (x[i] - p) - 2 * w * v
+        a = max(-900.0, min(900.0, a))
+        v = max(-vmax, min(vmax, v + a * dt))
+        p += v * dt
+        y[i] = p
+    return y
+
+
+def qbetween(a, b):
+    """Smallest rotations taking directions a to b, (F,3)."""
+    a, b = norm(a), norm(b)
+    q = np.concatenate([1 + (a * b).sum(1, keepdims=True), np.cross(a, b)], 1)
+    return q / (np.linalg.norm(q, axis=1, keepdims=True) + 1e-12)
 
 
 def yaw_of(d):
@@ -133,6 +188,9 @@ UPPER = {"Spine", "Spine1", "Spine2", "Neck", "Head"} | {b for b in BODY if any(
 ARMS = {b for b in BODY if any(k in b for k in ("Clav", "Arm", "arm", "Hand", "Finger"))}
 
 
+SIDE = {s: [b for b in BODY if b in ARMS and b.startswith(s + " ") and "Clav" not in b] for s in "LR"}
+
+
 class Actor:
     def __init__(self, stage, person, pos, yaw=0.0, base=None, off=None):
         self.st = stage
@@ -155,6 +213,16 @@ class Actor:
         self.head_gain = 0.85
         self.walk_clip = self.r.choice(["walk_neutral_01", "walk_neutral_02", "walk_neutral_03", "walk_cool_01"])
         self.zoff = []
+        self.mocaps = []
+        self.twists = []
+        self.jolts = []
+        self.shapes = []
+        self.hposes = []
+        self._hands = {}
+        self.legs_off = []
+        self.pel_fn = None
+        self.sitting = self.sitting0 = (base or "").startswith("sit_")
+        self.miss = []
         b = person.arm.data.bones
         self.rest = {k: np.array(b[k].matrix_local.to_3x3()) for k in BODY + ["LEye", "REye"]}
         self.par = {k: (b[k].parent.name if b[k].parent else None) for k in BODY + ["LEye", "REye"]}
@@ -197,6 +265,44 @@ class Actor:
         self.looks.append((t, target, gain))
         return self
 
+    def mocap(self, t0, t1, name, off=0.0, theta=0.0, trans=(0, 0), speed=1.0, fade=0.45, sc=1.0, mask=None):
+        """Whole-body take with its own path on the floor: world = Rz(theta) * clip * sc + trans. After t1 the actor stays there."""
+        self.mocaps.append((t0, t1, name, off, theta, np.array(trans[:2], np.float64), speed, fade, sc, mask))
+        self.root_ev.append(("mocap", t0, t1, len(self.mocaps) - 1))
+        return self
+
+    def mocap_at(self, t0, t1, name, off, pos, yaw, **kw):
+        """The same, placed so that at clip time `off` the body stands at pos with heading yaw."""
+        i = int(off * FPS)
+        th = yaw - clip_yaw(name)[i]
+        sc = kw.get("sc", 1.0)
+        c = clip(name)[1][i, :2] * sc
+        a = math.radians(th)
+        r = np.array([c[0] * math.cos(a) - c[1] * math.sin(a), c[0] * math.sin(a) + c[1] * math.cos(a)])
+        return self.mocap(t0, t1, name, off, th, np.asarray(pos[:2], np.float64) - r, **kw)
+
+    def twist(self, t0, t1, deg, fade=0.5):
+        """Shoulders turn against the hips (positive = to the actor's left)."""
+        self.twists.append((t0, t1, deg, fade))
+
+    def jolt(self, t, pitch=0.0, side=0.0, twist=0.0, dur=0.6, n=1.0):
+        """A push or a pat goes through the body and dies away."""
+        self.jolts.append((t, pitch, side, twist, dur, n))
+
+    def hand(self, sd):
+        if sd not in self._hands:
+            import hands
+            self._hands[sd] = hands.Hand(self, sd)
+        return self._hands[sd]
+
+    def pose(self, side, t0, t1, name, fade=0.22):
+        """Computed finger pose: pinch, fan, wallet, open, cup, fist, cig (hands.py)."""
+        self.hposes.append((side, t0, t1, name, fade))
+
+    def shape(self, side, t0, t1, fingers, fade=0.25):
+        """Curl of thumb, index, middle, ring, little finger (0 straight .. 1 fist)."""
+        self.shapes.append((side, t0, t1, np.array(fingers, np.float64), fade))
+
     def nod(self, t, amp=7.0, n=1):
         self.nods.append((t, amp, n))
 
@@ -204,8 +310,8 @@ class Actor:
         self.leans.append((t0, t1, pitch, side, fade))
 
     def reach(self, side, t0, t1, keys, palm=None, fingers=None, curl=0.15, elbow=(0.45, -0.45, -0.75), fade=(0.4, 0.45), w=1.0):
-        """World-space wrist path. keys: list[(t, point)] or function(solver) -> list. palm / fingers: world directions
-        (vectors, or functions of the solver)."""
+        """World-space wrist path. keys: list[(t, point)] or function(solver) -> list or a whole (n, 3) path, so that a hand
+        can stay on something that moves. palm / fingers: world directions (vectors, (n, 3) arrays or functions)."""
         self.reaches.append(dict(side=side, t0=t0, t1=t1, keys=keys, palm=palm, fingers=fingers, curl=curl, elbow=elbow,
                                  fade=fade, w=w))
 
@@ -266,6 +372,26 @@ class Actor:
                 m = t >= t0
                 pos[m] = cur + (p1 - cur) * u[m][:, None]
                 cur = p1.copy()
+            elif e[0] == "track":
+                _, t0, t1, keys, face, yaws = e
+                p = keypath(keys, t, n)
+                w = smooth((t - t0) / 0.35)[:, None]
+                m = t >= t0
+                pos[m] = (before * (1 - w) + p * w)[m]
+                cur = keys[-1][1].copy()
+            elif e[0] == "mocap":
+                _, t0, t1, k = e
+                _, _, name, off, th, tr, spd, fade, sc, _ = self.mocaps[k]
+                x = clip(name)[1]
+                u = np.clip((np.clip(t, t0, t1) - t0) * spd + off, 0, (len(x) - 1.001) / FPS) * FPS
+                i = u.astype(int)
+                p = (x[i, :2] * (1 - (u - i)[:, None]) + x[np.minimum(i + 1, len(x) - 1), :2] * (u - i)[:, None]) * sc
+                a = math.radians(th)
+                p = np.stack([p[:, 0] * math.cos(a) - p[:, 1] * math.sin(a), p[:, 0] * math.sin(a) + p[:, 1] * math.cos(a)], 1) + tr
+                w = smooth((t - t0) / fade)[:, None]
+                m = t >= t0
+                pos[m] = (cur * (1 - w) + p * w)[m]
+                cur = p[-1].copy()
             elif e[0] == "jump":
                 pos[t >= e[1]] = e[2]
                 cur = e[2].copy()
@@ -288,6 +414,8 @@ class Actor:
                 events.append((e[1], "walk", e))
             elif e[0] == "turn":
                 events.append((e[1], "turn", e))
+            elif e[0] == "track":
+                events.append((e[1], "track", e))
             elif e[0] == "jump":
                 jumps.append((e[1], e[3]))
                 events.append((e[1], "jump", e))
@@ -313,6 +441,16 @@ class Actor:
                 if e[4] is not None:
                     cur = near(self._yaw_to(e[4], min(n - 1, i1)))
                 raw[max(0, i1 - 5):] = cur
+            elif kind == "track":
+                if e[5]:
+                    for ty, vy in e[5]:
+                        cur = near(float(vy))
+                        raw[min(n - 1, int(ty * FPS)):] = cur
+                elif e[4] is not None:
+                    i1 = min(n, int(e[2] * FPS) + 1)
+                    for i in range(i0, i1, 3):
+                        cur = near(self._yaw_to(e[4], i))
+                        raw[i:] = cur
             elif kind == "turn":
                 cur = near(self._yaw_to(e[2], i0))
                 raw[i0:] = cur
@@ -320,26 +458,36 @@ class Actor:
                 cur = e[3]
                 raw[i0:] = cur
         self.yaw_raw = raw
-        y = spring(raw, 8.5)
+        y = turnto(raw, 6.5, 215.0)
         for tj, yj in jumps:
             i = int(tj * FPS)
             if i < n:
-                y[i:] = spring(raw[i:], 8.5, np.float64(yj))
+                y[i:] = turnto(raw[i:], 6.5, 215.0, yj)
+        for (t0, t1, name, off, th, _, spd, fade, _, _) in self.mocaps:
+            yc = clip_yaw(name)
+            u = np.clip((np.clip(t, t0, t1) - t0) * spd + off, 0, (len(yc) - 1.001) / FPS) * FPS
+            i = u.astype(int)
+            v = yc[i] * (1 - (u - i)) + yc[np.minimum(i + 1, len(yc) - 1)] * (u - i) + th
+            i0, i1 = min(n - 1, max(0, int(t0 * FPS))), min(n - 1, int(t1 * FPS))
+            v += 360 * round((y[i0] - v[i0]) / 360)
+            w = smooth((t - t0) / fade)
+            w[t > t1] = 1
+            nxt = [e[0] for e in events if e[0] > t1 + 1e-6]
+            # after the take the body stays as it ended until the next intent
+            tail = turnto(np.where(t >= (min(nxt) if nxt else 1e9), y, v[i1])[i1:], 6.5, 215.0, v[i1])
+            y = y * (1 - w) + v * w
+            y[i1:] = v[i1] + ((tail - v[i1] + 180) % 360 - 180 if not nxt else tail - v[i1])
         self.yaw = y
         # walk weight + phase
         w = np.zeros(n)
         for t0, t1, _, _ in self.walk_iv:
             w = np.maximum(w, smooth((t - t0 + 0.05) / 0.35) * smooth((t1 - t + 0.10) / 0.40))
-        dy = np.abs(np.gradient(y)) * FPS
-        wt = np.clip((dy - 25) / 110, 0, 0.6)
-        k = np.ones(7) / 7
-        wt = np.convolve(np.pad(wt, 3, mode="edge"), k, "valid")
-        self.w_walk = np.maximum(w, wt)
+        self.w_walk = w
         ck = self.walk_iv[0][3] if self.walk_iv and self.walk_iv[0][3] else self.walk_clip
         self.ck = ck
         q, x = clip(ck)
         stride = abs(x[-1, 1] - x[0, 1]) * self.leg * self.s
-        adv = sp / stride / FPS + wt * (1 - np.minimum(1, sp)) * 0.9 / FPS
+        adv = sp / stride / FPS
         self.phase = self.r.random() + np.cumsum(adv)
 
     def _yaw_to(self, tg, i):
@@ -400,6 +548,17 @@ class Actor:
             for b in mask:
                 j = BI[b]
                 Q[:, j] = nlerp(Q[:, j], q[:, j], wv)
+        self.w_moc = np.zeros(n)
+        for t0, t1, name, off, th, tr, spd, fade, sc, mask in self.mocaps:
+            q, x = self.sample(name, (np.clip(t, t0, t1) - t0) * spd * FPS + off * FPS, loop=False)
+            wv = smooth((t - t0) / fade) * smooth((t1 + 0.55 - t) / 0.55)
+            for b, j in BI.items():
+                if "Finger" in b or (mask is not None and b not in mask):
+                    continue
+                Q[:, j] = nlerp(Q[:, j], q[:, j], wv)
+            if mask is None or "Pelvis" in mask:
+                X = X * (1 - wv[:, None]) + np.stack([0 * wv, 0 * wv, x[:, 2]], 1) * wv[:, None]
+            self.w_moc = np.maximum(self.w_moc, wv)
         self.L = {b: Q[:, i].copy() for b, i in BI.items()}
         for b in ("LEye", "REye"):
             pr = self.par[b]
@@ -413,6 +572,99 @@ class Actor:
         for t0, t1, dz, fade in self.zoff:
             z = z + dz * smooth((t - t0) / fade) * smooth((t1 - t) / fade)
         self.pel = np.concatenate([self.root + self.fix + xy, z[:, None]], 1)
+        if self.pel_fn is not None:
+            self.fk()
+            self.pel = self.pel_fn(self)
+
+    # ---------------------------------------------------------------- feet stay where they are put; turns are made of steps
+    def solve_legs(self, n):
+        t = self.t
+        low = self.pel[:, 2] / (self.leg * self.s)
+        w = (1 - smooth(self.w_walk * 1.35)) * (1 - self.w_moc) * smooth((low - 0.72) / 0.10)
+        for t0, t1 in self.legs_off:
+            w = w * (1 - smooth((t - t0) / 0.3) * smooth((t1 - t) / 0.3))
+        if self.sitting0 and self.z0 > 0.005:       # small people on a normal chair: the feet still reach the floor
+            self.fk()
+            ws = 1 - smooth((low - 0.72) / 0.10)
+            for s in "LR":
+                self._leg(s, self.P[f"{s} Foot"].copy(), 0 * w, -self.z0 * ws, np.ones(n))
+            self.fk()
+        if w.max() < 0.02:
+            return
+        self.fk()
+        on = w > 0.02
+        ST = max(4, int(0.36 * FPS))
+        foot, yw, lift = {}, {}, {}
+        st = {}
+        yaw = self.yaw
+        for s in "LR":
+            foot[s] = self.P[f"{s} Foot"].copy()
+            yw[s] = yaw.copy()
+            lift[s] = np.zeros(n)
+        D = {s: self.P[f"{s} Foot"] for s in "LR"}
+        busy = {"L": -99, "R": -99}
+        for i in range(n):
+            if not on[i]:
+                st = {}
+                continue
+            if not st:
+                st = {s: [D[s][i].copy(), yaw[i], None] for s in "LR"}
+                busy = {"L": -99, "R": -99}
+            for s in "LR":
+                p, a, mv = st[s]
+                if mv is not None:
+                    k0, p0, a0, p1, a1, h = mv
+                    u = (i - k0) / ST
+                    if u >= 1:
+                        st[s] = [p1, a1, None]
+                        busy[s] = i
+                    else:
+                        v = smooth(np.float64(u))
+                        foot[s][i, :2] = p0[:2] * (1 - v) + p1[:2] * v
+                        yw[s][i] = a0 * (1 - v) + a1 * v
+                        lift[s][i] = h * math.sin(math.pi * u) ** 0.8
+                        continue
+                p, a, mv = st[s]
+                foot[s][i, :2], yw[s][i] = p[:2], a
+            err = {s: (np.linalg.norm(D[s][i, :2] - st[s][0][:2]) / 0.085, abs(yaw[i] - st[s][1]) / 21.0) for s in "LR"}
+            if st["L"][2] is None and st["R"][2] is None:
+                s = max("LR", key=lambda q: max(err[q]))
+                if max(err[s]) > 1 and i - busy["L"] >= 1 and i - busy["R"] >= 1:
+                    j = min(n - 1, i + ST)
+                    j2 = min(n - 1, i + ST + 3)
+                    p1 = D[s][j2].copy()
+                    h = 0.035 + 0.05 * min(1.0, np.linalg.norm(p1[:2] - st[s][0][:2]) / 0.3)
+                    st[s][2] = (i, st[s][0], st[s][1], p1, yaw[j2] * 0.8 + yaw[j] * 0.2, h)
+        for s in "LR":
+            self._leg(s, foot[s], yw[s] - yaw, lift[s], w)
+        self.fk()
+
+    def _leg(self, s, T, dyaw, lift, w):
+        th, ca, fo = f"{s} Thigh", f"{s} Calf", f"{s} Foot"
+        S, K0, A0 = self.P[th], self.P[ca], self.P[fo]
+        T = T.copy()
+        T[:, 2] = A0[:, 2] + lift
+        T = A0 * (1 - w[:, None]) + T * w[:, None]
+        l1, l2 = np.linalg.norm(self.off[ca]) * self.s, np.linalg.norm(self.off[fo]) * self.s
+        d = T - S
+        D = np.linalg.norm(d, axis=1)
+        D2 = np.clip(D, 0.3, (l1 + l2) * 0.995)
+        dn = d / (D[:, None] + 1e-9)
+        a = np.arccos(np.clip((l1 ** 2 + D2 ** 2 - l2 ** 2) / (2 * l1 * D2), -1, 1))
+        f = np.concatenate([fwd(self.yaw + dyaw * 0.5), np.zeros((len(d), 1))], 1)
+        pole = (K0 - (S + A0) / 2) * 1.0 + f * 0.10
+        pp = norm(pole - (pole * dn).sum(1, keepdims=True) * dn)
+        E = S + dn * (np.cos(a) * l1)[:, None] + pp * (np.sin(a) * l1)[:, None]
+        H = S + dn * D2[:, None]
+        # minimal extra rotation of each bone from where the clip has it
+        Wf = qmul(qaxis((0, 0, 1), np.radians(dyaw) * w), self.W[fo])
+        W1 = qmul(qbetween(K0 - S, E - S), self.W[th])
+        kn = E + qrot(W1, self.off[ca] * 0)      # the new knee
+        W2 = qmul(qbetween(A0 - K0, H - kn), self.W[ca])
+        pr = self.W[self.par[th]]
+        self.L[th] = qmul(qinv(pr), W1)
+        self.L[ca] = qmul(qinv(W1), W2)
+        self.L[fo] = qmul(qinv(W2), Wf)
 
     # ---------------------------------------------------------------- forward kinematics (world, metres)
     def fk(self, only=None):
@@ -426,6 +678,13 @@ class Actor:
                 W[b] = qmul(W[pr], self.L[b])
                 P[b] = P[pr] + qrot(W[pr], self.off[b] * self.s)
         self.W, self.P = W, P
+
+    def fk_side(self, s):
+        """Only one arm has moved."""
+        for b in SIDE[s]:
+            pr = self.par[b]
+            self.W[b] = qmul(self.W[pr], self.L[b])
+            self.P[b] = self.P[pr] + qrot(self.W[pr], self.off[b] * self.s)
 
     def eye(self):
         return (self.P["LEye"] + self.P["REye"]) / 2
@@ -457,9 +716,19 @@ class Actor:
     # ---------------------------------------------------------------- leans, gaze
     def solve_lean(self, n):
         t = self.t
-        if self.leans:
-            pit = np.zeros(n)
-            sid = np.zeros(n)
+        k = int(0.20 * FPS)
+        lead = np.concatenate([self.yaw[k:], np.repeat(self.yaw[-1:], k)]) - self.yaw
+        twi = np.clip(lead * 0.6, -26, 26) * (1 - self.w_moc)
+        for t0, t1, deg, fade in self.twists:
+            twi = twi + deg * smooth((t - t0) / fade) * smooth((t1 - t) / fade)
+        jp, js = np.zeros(n), np.zeros(n)
+        for tj, p, s_, tw_, dur, nn in self.jolts:
+            u = (t - tj) / dur
+            e = np.where((u > 0) & (u < 1.6), np.exp(-3.2 * np.clip(u, 0, 2)) * np.sin(np.pi * nn * 1.25 * np.clip(u, 0, 2)) * 1.7, 0) * smooth((1.6 - u) / 0.4)
+            jp, js, twi = jp + p * e, js + s_ * e, twi + tw_ * e
+        if self.leans or self.jolts or np.abs(twi).max() > 0.2:
+            pit = jp.copy()
+            sid = js.copy()
             for t0, t1, p, s, fade in self.leans:
                 w = smooth((t - t0) / fade) * smooth((t1 - t) / fade)
                 pit += p * w
@@ -467,7 +736,7 @@ class Actor:
             f = np.concatenate([fwd(self.yaw), np.zeros((n, 1))], 1)
             lat = np.cross(np.array([0, 0, 1.0]), f)
             for b, k in (("Spine", 0.4), ("Spine1", 0.35), ("Spine2", 0.25)):
-                D = qmul(self._axis(lat, np.radians(pit * k)), self._axis(f, np.radians(sid * k)))
+                D = qmul(qaxis((0, 0, 1), np.radians(twi * k)), qmul(self._axis(lat, np.radians(pit * k)), self._axis(f, np.radians(sid * k))))
                 self.premul(b, D)
             self.fk()
 
@@ -575,6 +844,7 @@ class Actor:
     def solve_arms(self, n):
         t = self.t
         rs = sorted(self.reaches, key=lambda r: r["t0"])
+        dirty = None
         curl = {s: np.zeros(n) for s in "LR"}
         for r in rs:
             s = r["side"]
@@ -587,7 +857,11 @@ class Actor:
             m = i1 - i0
             fi, fo = r["fade"]
             w = smooth((tt - r["t0"]) / fi) * smooth((r["t1"] - tt) / fo) * r["w"]
-            self.fk()
+            if dirty is None:
+                self.fk()
+            elif dirty:
+                self.fk_side(dirty)
+            dirty = s
             F3 = np.concatenate([fwd(self.yaw), np.zeros((n, 1))], 1)[sl]
             Lat = np.cross(np.array([0, 0, 1.0]), F3)      # actor's left
             Up = np.repeat(np.array([[0, 0, 1.0]]), m, 0)
@@ -600,37 +874,83 @@ class Actor:
                 palm, fing = body(pm), body(fg)
             else:
                 keys = r["keys"](self) if callable(r["keys"]) else r["keys"]
-                kt = np.array([k[0] for k in keys], np.float64)
-                KP = np.stack([np.asarray(k[1], np.float64) if np.ndim(k[1]) == 1 else np.asarray(k[1], np.float64)[
-                    min(n - 1, int(k[0] * FPS))] for k in keys])
-                # monotone smooth interpolation
-                T = np.empty((m, 3))
-                j = np.clip(np.searchsorted(kt, tt, side="right") - 1, 0, max(0, len(kt) - 2))
-                if len(kt) == 1:
-                    T[:] = KP[0]
+                track = isinstance(keys, np.ndarray) and keys.shape == (n, 3)
+                if track:
+                    T = keys[sl].copy()
                 else:
-                    u = smooth((tt - kt[j]) / np.maximum(1e-6, kt[j + 1] - kt[j]))[:, None]
-                    T = KP[j] * (1 - u) + KP[j + 1] * u
+                    kt = np.array([k[0] for k in keys], np.float64)
+                    T = keypath(keys, tt, n, sl)
                 cu = r["curl"]
                 S0 = self.P[f"{s} UpperArm"][sl]
                 d = norm(T - S0)
                 pm = r["palm"](self) if callable(r["palm"]) else r["palm"]
                 fg = r["fingers"](self) if callable(r["fingers"]) else r["fingers"]
-                palm = np.repeat(np.array(pm, np.float64)[None], m, 0) if pm is not None else body((-0.75, -0.1, -0.35))
-                fing = np.repeat(np.array(fg, np.float64)[None], m, 0) if fg is not None else d
-            self._ik(s, sl, T, w, palm, fing, body(r["elbow"]))
+
+                def full(v, dflt):
+                    if v is None:
+                        return dflt
+                    v = np.asarray(v, np.float64)
+                    return v[sl] if v.ndim == 2 else np.repeat(v[None], m, 0)
+                palm, fing = full(pm, body((-0.75, -0.1, -0.35))), full(fg, d)
+            H = self._ik(s, sl, T, w, palm, fing, body(r["elbow"]))
+            gap = np.where(w > 0.95, np.linalg.norm(H - T, axis=1), 0)
+            if gap.max() > 0.035:
+                g = int(gap.argmax())
+                self.miss.append((round(float(tt[g]), 2), s, round(float(gap.max()), 3), r.get("hold") or ""))
             cv = np.zeros(n)
             cv[sl] = w * cu
             curl[s] = np.maximum(curl[s], cv)
         for s, t0, t1, amt, fade in self.curls:
             w = smooth((t - t0) / fade) * smooth((t1 - t) / fade)
             curl[s] = curl[s] * (1 - w) + amt * w
+        for s in "LR":
+            c5 = np.repeat(curl[s][:, None], 5, 1)
+            for sd, t0, t1, f5, fade in self.shapes:
+                if sd == s:
+                    w = (smooth((t - t0) / fade) * smooth((t1 - t) / fade))[:, None]
+                    c5 = c5 * (1 - w) + f5[None] * w
+            curl[s] = c5
         self.curl_v = curl
         for s in "LR":
             self._curl(s, curl[s])
+        for sd, t0, t1, name, fade in sorted(self.hposes, key=lambda e: e[1]):
+            w = smooth((t - t0) / fade) * smooth((t1 - t) / fade)
+            for b, q in self.hand(sd).solve(name)[0].items():
+                self.L[b] = nlerp(self.L[b], np.repeat(q, n, 0), w)
+        self.fk()
+        self.solve_table(n)
+
+    def solve_table(self, n):
+        """Hands never sink into a table top: they are lifted onto it."""
+        tb = getattr(self, "own_tables", None) or getattr(self.st, "tables", None)
+        if tb is None or not len(tb):
+            return
+        c = self.root.mean(0)
+        near = [q for q in tb if q[0] - 0.95 < self.root[:, 0].max() and q[1] + 0.95 > self.root[:, 0].min() and
+                q[2] - 0.95 < self.root[:, 1].max() and q[3] + 0.95 > self.root[:, 1].min()]
+        for s in "LR":
+            up = np.zeros(n)
+            hand = self.P[f"{s} Hand"]
+            fin = self.P[f"{s} Finger2"]
+            tip = fin + (fin - hand) * 0.75
+            for x0, x1, y0, y1, z in near:
+                for p, th in ((hand, 0.030), (fin, 0.022), (tip, 0.014), (self.P[f"{s} Forearm"] * 0.35 + hand * 0.65, 0.036)):
+                    ins = (p[:, 0] > x0 - 0.015) & (p[:, 0] < x1 + 0.015) & (p[:, 1] > y0 - 0.015) & (p[:, 1] < y1 + 0.015) & (p[:, 2] > z - 0.13)
+                    up = np.maximum(up, np.where(ins, np.clip(z + th - p[:, 2], 0, 0.16), 0))
+            if up.max() < 0.002:
+                continue
+            k = np.exp(-0.5 * (np.arange(-4, 5) / 1.8) ** 2)
+            pad = np.pad(up, 4, mode="edge")
+            mx = np.max(np.stack([pad[i:i + n] for i in range(9)]), 0)
+            up = np.maximum(up, np.convolve(np.pad(mx, 4, mode="edge"), k / k.sum(), "valid"))
+            sl = slice(0, n)
+            T = hand + np.stack([0 * up, 0 * up, up], 1)
+            Wh = self.W[f"{s} Hand"].copy()
+            pole = self.P[f"{s} Forearm"] - (self.P[f"{s} UpperArm"] + hand) / 2 + np.array([0, 0, 0.02])
+            self._ik(s, sl, T, np.where(up > 1e-4, 1.0, 0.0), None, None, pole, Wh)
         self.fk()
 
-    def _ik(self, s, sl, T, w, palm, fing, pole):
+    def _ik(self, s, sl, T, w, palm, fing, pole, hand_q=None):
         ua, fa, ha = f"{s} UpperArm", f"{s} Forearm", f"{s} Hand"
         R = self.rest
         S = self.P[ua][sl]
@@ -663,14 +983,28 @@ class Actor:
         if pn[2] > 0:
             pn = -pn
         self.palm_rest = pn
-        F0h = frame3(fd[None], pn[None])[0]
-        Wh = np.einsum("fij,jk->fik", frame3(fing, palm), F0h.T @ R[ha])
-        qu, qf, qh = m2q(Wu), m2q(Wf), m2q(Wh)
+        qu, qf = m2q(Wu), m2q(Wf)
+        if hand_q is not None:
+            qh = hand_q[sl]
+        else:
+            # a wrist bends only so far: the fingers are brought back towards the forearm
+            fing = norm(fing)
+            ang = np.arccos(np.clip((fing * u2).sum(1), -1, 1))
+            lim = np.radians(52)
+            k = np.clip((ang - lim) / np.maximum(ang, 1e-6), 0, 1) * (ang > lim)
+            ax = norm(np.cross(fing, u2) + 1e-9)
+            fing = qrot(qaxis(ax, ang * k), fing)
+            F0h = frame3(fd[None], pn[None])[0]
+            qh = m2q(np.einsum("fij,jk->fik", frame3(fing, palm), F0h.T @ R[ha]))
         # share the wrist twist with the forearm
         neu = qmul(qf, m2q((R[fa].T @ R[ha])[None]))
         dq = qmul(qh, qinv(neu))
         tw = 2 * np.arctan2((dq[:, 1:] * u2).sum(1), dq[:, 0])
         tw = (tw + np.pi) % (2 * np.pi) - np.pi
+        if hand_q is None:
+            tl = np.clip(tw, np.radians(-105), np.radians(105))      # nor does a forearm turn further than this
+            qh = qmul(self._axis(u2, tl - tw), qh)
+            tw = tl
         qf = qmul(self._axis(u2, tw * 0.5), qf)
         pc = self.W[self.par[ua]][sl]
         La = qmul(qinv(pc), qu)
@@ -678,12 +1012,14 @@ class Actor:
         Lh = qmul(qinv(qf), qh)
         for b, Lx in ((ua, La), (fa, Lf), (ha, Lh)):
             self.L[b][sl] = nlerp(self.L[b][sl], Lx, w)
+        return H
 
-    def _curl(self, s, amt):
-        if amt.max() <= 0:
+    def _curl(self, s, amt5):
+        if amt5.max() <= 0:
             return
         R = self.rest
         for f in range(5):
+            amt = amt5[:, f]
             chain = [f"{s} Finger{f}", f"{s} Finger{f}1", f"{s} Finger{f}2"]
             for j, b in enumerate(chain):
                 pr = self.par[b]
@@ -724,40 +1060,54 @@ class Actor:
             x += r.choice([r.uniform(0.25, 0.5), r.uniform(1.6, 5.0), r.uniform(1.6, 5.0), r.uniform(2, 6)])
         add("AK_09_EyeBlinkLeft", bl)
         add("AK_10_EyeBlinkRight", bl)
-        for env, seq, t0 in self.lips:
+        for env, chars, t0 in self.lips:
             env = np.asarray(env, np.float64)
             m = len(env)
-            i0 = int(round(t0 * FPS))
-            e = np.concatenate([env, [0, 0]])
-            e = np.convolve(np.pad(e, 1, mode="edge"), [0.2, 0.6, 0.2], "valid")
-            # letters are spread over the voiced time
-            v = np.clip(e - 0.06, 0, None) ** 0.6 + 1e-4
-            cum = np.concatenate([[0], np.cumsum(v)])
-            cum /= cum[-1]
-            wts = np.array([s[1] for s in seq])
-            edges = np.concatenate([[0], np.cumsum(wts)]) / wts.sum()
-            times = np.interp(edges, cum, np.arange(len(cum)))
-            fr = np.arange(len(e))
-            for (vis, _), a, b in zip(seq, times[:-1], times[1:]):
-                if not vis:
+            SUB = 6
+            i0 = int(t0 * FPS) - 3
+            ts = (np.arange((m + 12) * SUB) / SUB + i0) / FPS - t0 + 0.028      # lips are a little ahead of the sound
+            en = np.interp(ts, (np.arange(m) + 0.5) / FPS, env, left=0, right=0)
+            en = np.convolve(en, np.ones(7) / 7, "same")
+            loud = np.clip(en / (np.percentile(env, 90) + 1e-6), 0, 1.15)
+            cur, shut = {}, np.zeros(len(ts))
+            for k, (c, a0, a1) in enumerate(chars):
+                c = LAT.get(c.lower(), c.lower())
+                if c not in VIS:
                     continue
-                c, h = (a + b) / 2, max(1.05, (b - a) * 0.75)
-                g = np.exp(-0.5 * ((fr - c) / h) ** 2)
-                amp = 1.0 if vis in ("AA_VI_01_PP", "AA_VI_02_FF") else np.clip(0.18 + 0.62 * e, 0, 0.8)
-                y = np.zeros(n)
-                j0, j1 = max(0, i0), min(n, i0 + len(e))
+                nx = chars[k + 1][1] if k + 1 < len(chars) else a1 + 0.06
+                a1 = min(max(a0 + 0.045, nx), a0 + 0.34)
+                vis, wt = VIS[c]
+                vow = c in "аяоёуюэеиы"
+                if vis in ("AA_VI_01_PP", "AA_VI_02_FF"):
+                    y = smooth((ts - a0 + 0.045) / 0.045) * smooth((a1 + 0.03 - ts) / 0.05)
+                    shut = np.maximum(shut, y)
+                    amp = 1.0
+                else:
+                    y = smooth((ts - a0 + 0.05) / 0.07) * smooth((a1 + 0.055 - ts) / 0.08)
+                    amp = (0.42 + 0.58 * loud) * (1.0 if vow else 0.62) * min(1.0, 0.55 + (a1 - a0) * 4.5)
+                cur[vis] = np.maximum(cur.get(vis, 0), y * amp)
+            tot = sum(cur.values()) + 1e-9 if cur else np.ones(len(ts))
+            jaw = np.zeros(len(ts))
+            for vis, y in cur.items():
+                closing = vis in ("AA_VI_01_PP", "AA_VI_02_FF")
+                y = y if closing else y / np.maximum(1.0, tot) * (1 - 0.92 * shut)
+                jaw += y * JAW.get(vis, 0.0)
+                Y = y.reshape(-1, SUB)
+                v = (Y.max(1) if closing else Y.mean(1)) * 0.74
+                out = np.zeros(n)
+                j0, j1 = max(0, i0), min(n, i0 + len(v))
                 if j1 > j0:
-                    y[j0:j1] = (g * amp * np.clip(e * 6, 0, 1))[j0 - i0:j1 - i0] * 0.66
-                add(vis, y)
-            y = np.zeros(n)
-            j0, j1 = max(0, i0), min(n, i0 + len(e))
+                    out[j0:j1] = v[j0 - i0:j1 - i0]
+                add(vis, out)
+            v = (jaw * (0.5 + 0.5 * loud) * (1 - shut)).reshape(-1, SUB).mean(1)
+            out, y2 = np.zeros(n), np.zeros(n)
+            j0, j1 = max(0, i0), min(n, i0 + len(v))
             if j1 > j0:
-                y[j0:j1] = (np.clip(e, 0, 1) * 0.07)[j0 - i0:j1 - i0]
-                add("AK_25_JawOpen", y)
-                br = np.clip(spring(e, 5.0) - 0.25, 0, 1) * 0.55
-                y2 = np.zeros(n)
+                out[j0:j1] = v[j0 - i0:j1 - i0]
+                add("AK_25_JawOpen", out)
+                br = np.clip(spring(loud.reshape(-1, SUB).mean(1), 5.0) - 0.45, 0, 1) * 0.5
                 y2[j0:j1] = br[j0 - i0:j1 - i0]
-                add("AK_03_BrowInnerUp", y2 * (0.3 + 0.5 * self.r.random()))
+                add("AK_03_BrowInnerUp", y2 * (0.3 + 0.5 * r.random()))
         for t0, t1, kw, fade in self.exprs:
             w = smooth((t - t0) / fade) * smooth((t1 - t) / fade)
             for k, v in kw.items():
@@ -765,6 +1115,8 @@ class Actor:
                     add(kk, w * v)
         return K
 
+
+JAW = {"AA_VI_10_aa": 0.26, "AA_VI_13_O": 0.17, "AA_VI_11_E": 0.13, "AA_VI_12_I": 0.05, "AA_VI_14_U": 0.05}
 
 EXPR = {
     "frown": ["AK_01_BrowDownLeft", "AK_02_BrowDownRight"],
@@ -843,15 +1195,22 @@ class Stage:
         A = list(self.actors.values())
         for a in A:
             a.solve_root_pos(n)
+        if getattr(self, "movers", None):
+            self.crowd_avoid(self.movers)
         for a in A:
             a.solve_yaw(n)
             a.solve_base(n)
             a.fk()
             a.solve_lean(n)
+            a.solve_legs(n)
             a.eye0 = a.eye()
             a.P0 = dict(a.P)
         base = {a.name: {k: v.copy() for k, v in a.L.items()} for a in A}
+        for a in A:
+            a.P0, a.PG, a.WG = dict(a.P), dict(a.P), a.W["Head"].copy()
+        A = sorted(A, key=lambda a: getattr(a, "prio", 0))      # who is held comes before who holds
         for k in range(2):      # the second pass lets people look at real hand positions
+            self.solve_id = k
             for a in A:
                 if k:
                     a.L = {b: v.copy() for b, v in base[a.name].items()}

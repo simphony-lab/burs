@@ -94,55 +94,78 @@ def haze(scene):
 
 
 def preview(scene, out, per=2):
+    """Contact sheet. ONLY=1A,1C shots; TIMES=3.2,4.5 exact scene seconds; WIN=t0,t1,n evenly spaced frames; GRID columns COLS."""
     from PIL import Image, ImageDraw
-    import mathutils
+    t = time.time()
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.render.fps = 24
-    t = time.time()
+    F.food.reset()
     st = F.Film(scene)
     F.BUILD[scene](st)
     st.cams.sort(key=lambda c: c.t0)
     print("built", round(time.time() - t, 1), "actors", len(st.actors), flush=True)
     st.solve()
     n = st.n
-    for a in st.actors.values():
-        a.eye_s = F.M.spring(a.eye(), 6.0)
     print("solved", round(time.time() - t, 1), flush=True)
-    st.bake(1, n)
-    print("baked", round(time.time() - t, 1), flush=True)
+    for a in st.actors.values():
+        for m_ in a.miss:
+            print("MISS", a.name, *m_, flush=True)
+    only, times, win = os.environ.get("ONLY"), os.environ.get("TIMES"), os.environ.get("WIN")
+    ts = []
+    if times:
+        ts = [float(x) for x in times.split(",")]
+    elif win:
+        a, b, k = win.split(",")
+        ts = [float(x) for x in np.linspace(float(a), float(b), int(k))]
+    else:
+        for c in st.cams:
+            if only and c.sid not in only.split(","):
+                continue
+            e = min(c.t1, (n - 1) / 24)
+            ts += [c.t0 + (e - c.t0) * (k + 0.5) / per for k in range(per)]
+    part = os.environ.get("PART")
+    if part:
+        i, m = part.split("/")
+        ts = ts[int(i)::int(m)]
     W, H = [int(x) for x in os.environ.get("PRES", "480x270").split("x")]
+    f0, f1 = int(min(ts) * 24), int(max(ts) * 24) + 2
+    st.bake(max(1, f0), min(n, f1))
     setup(scene, (W, H), int(os.environ.get("PSPP", "5")), final=False)
-    co = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+    print("baked", round(time.time() - t, 1), flush=True)
     sc = bpy.context.scene
-    sc.collection.objects.link(co)
-    sc.camera = co
-    co.rotation_mode = "QUATERNION"
-    co.data.sensor_width = 36
-    co.data.clip_start = 0.03
-    co.data.dof.use_dof = True
-    ims = []
-    only = os.environ.get("ONLY")
-    for c in st.cams:
-        if only and c.sid not in only.split(","):
-            continue
+    ims, tmp = [], []
+    for tt in ts:
+        for ob in tmp:
+            bpy.data.objects.remove(ob, do_unlink=True)
+        i = min(n - 1, int(round(tt * 24)))
+        before = set(bpy.data.objects)
+        co = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+        sc.collection.objects.link(co)
+        sc.camera = st.co = co
+        c = st.shot_of(tt)
         pos, q, lens, dist = c.solve(n)
-        for k in range(per):
-            u = (k + 0.5) / per if per > 1 else 0.5
-            tt = c.t0 + (min(c.t1, (n - 1) / 24) - c.t0) * u
-            i = min(n - 1, int(tt * 24))
-            sc.frame_set(i + 1)
-            co.location, co.rotation_quaternion = pos[i], q[i]
-            co.data.lens = lens[i]
-            co.data.dof.focus_distance = dist[i]
-            co.data.dof.aperture_fstop = c.fstop
-            p = f"{out}.{os.getpid()}.png"
-            sc.render.filepath = p
-            bpy.ops.render.render(write_still=True)
-            im = Image.open(p).convert("RGB")
-            ImageDraw.Draw(im).text((5, 4), f"{c.sid} t={tt:.1f} f{i + 1}", fill=(255, 230, 60))
-            ims.append(im)
-            os.remove(p)
-            print(c.sid, round(tt, 1), round(time.time() - t, 1), flush=True)
+        co.rotation_mode = "QUATERNION"
+        co.data.sensor_width, co.data.clip_start, co.data.clip_end = 36, 0.03, 400
+        co.data.dof.use_dof = True
+        co.location, co.rotation_quaternion = pos[i], q[i]
+        co.data.lens, co.data.dof.focus_distance, co.data.dof.aperture_fstop = lens[i], dist[i], c.fstop
+        if os.environ.get("CAMX"):              # a free camera for checking contact: x,y,z,tx,ty,tz,lens
+            from mathutils import Vector
+            v = [float(x) for x in os.environ["CAMX"].split(",")]
+            co.location = v[:3]
+            co.rotation_quaternion = (Vector(v[3:6]) - Vector(v[:3])).to_track_quat("-Z", "Y")
+            co.data.lens, co.data.dof.use_dof = v[6], False
+        st.extras(i + 1, i + 1, np.arange(i - 1, i + 4))
+        sc.frame_set(i + 1)
+        p = f"{os.path.abspath(out)}.{os.getpid()}.png"
+        sc.render.filepath = p
+        bpy.ops.render.render(write_still=True)
+        im = Image.open(p).convert("RGB")
+        ImageDraw.Draw(im).text((5, 4), f"{c.sid} t={tt:.2f}", fill=(255, 230, 60))
+        ims.append(im)
+        os.remove(p)
+        tmp = [o for o in bpy.data.objects if o not in before]
+        print(c.sid, round(tt, 2), round(time.time() - t, 1), flush=True)
     cols = int(os.environ.get("COLS", "4"))
     sh = Image.new("RGB", (W * cols, H * ((len(ims) + cols - 1) // cols)))
     for i, im in enumerate(ims):

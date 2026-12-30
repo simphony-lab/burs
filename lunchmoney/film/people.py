@@ -460,15 +460,20 @@ class Person:
         w = np.clip(self.groups_weight(ob, face), 0, 1)
         co = self._co(ob)
         self._move(ob, ((co - c) * ((k - 1) * w)[:, None]).astype(np.float32))
-        bpy.context.view_layer.objects.active = self.arm
-        bpy.ops.object.mode_set(mode="EDIT")
-        eb = self.arm.data.edit_bones
-        for n in ("LEye", "REye"):
-            d = (eb[n].head - Vector(c)) * (k - 1)
-            t = eb[n].tail - eb[n].head
-            eb[n].head = eb[n].head + d
-            eb[n].tail = eb[n].head + t
-        bpy.ops.object.mode_set(mode="OBJECT")
+        # edit mode re-evaluates the whole scene, so it is done in an empty scene of its own
+        sc = bpy.data.scenes.get("edit") or bpy.data.scenes.new("edit")
+        sc.collection.objects.link(self.arm)
+        sc.view_layers[0].objects.active = self.arm
+        with bpy.context.temp_override(scene=sc, view_layer=sc.view_layers[0], active_object=self.arm, object=self.arm, selected_objects=[self.arm]):
+            bpy.ops.object.mode_set(mode="EDIT")
+            eb = self.arm.data.edit_bones
+            for n in ("LEye", "REye"):
+                d = (eb[n].head - Vector(c)) * (k - 1)
+                t = eb[n].tail - eb[n].head
+                eb[n].head = eb[n].head + d
+                eb[n].tail = eb[n].head + t
+            bpy.ops.object.mode_set(mode="OBJECT")
+        sc.collection.objects.unlink(self.arm)
 
     def _mouth(self, ob, mi, vi, ls, head_slot, mat):
         """Own material for the inside of the mouth; the upper teeth come down so that they show under the lip."""
@@ -647,14 +652,25 @@ class Person:
         dl = -d / r * depth * above[:, None]
         dl[:, 2] = -np.clip(co[:, 2] - (zf + 0.055), 0, 1) * 0.6 * above
         self._move(ob, dl.astype(np.float32))
+        # nothing of the skull or the hair exists well above the hat line, so nothing can poke through the hat
+        cut = (co[:, 2] > zc + 0.022) & (w > 0.4)
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bm.verts.ensure_lookup_table()
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(cut[v.index] for v in f.verts)], context="FACES")
+        bm.to_mesh(me)
+        bm.free()
+        above = None
         if kill:
+            co2 = self._co(ob)
+            above = np.clip((co2[:, 2] - (zf + (zb - zf) * np.clip((co2[:, 1] - y0) / (y1 - y0), 0, 1))) / 0.012, 0, 1)
             mats = [m.name for m in me.materials]
             hi = {i for i, n in enumerate(mats) if n.endswith("_hair")}
             if hi:
                 bm = bmesh.new()
                 bm.from_mesh(me)
                 bm.verts.ensure_lookup_table()
-                f = [f for f in bm.faces if f.material_index in hi and sum(above[v.index] > 0.3 for v in f.verts) >= 1]
+                f = [f for f in bm.faces if f.material_index in hi and all(above[v.index] > 0.9 for v in f.verts)]
                 bmesh.ops.delete(bm, geom=f, context="FACES")
                 bm.to_mesh(me)
                 bm.free()
@@ -675,24 +691,28 @@ def _ring(h, z_f, z_b, ex, segs=72, k=1.0, dz=0.0, fwd=0.0):
     return out
 
 
-def fur_hat(rgb=(0.23, 0.145, 0.085), n=26000):
+def fur_hat(rgb=(0.23, 0.145, 0.085), n=52000):
+    """Low round fur hat: short dense pile, sides a little narrower upwards, softly domed flat top."""
     def f(p):
         h = p.head_frame()
-        zf, zb = h["ey"] + 0.05, h["ey"] - 0.005
+        zf, zb = h["ey"] + 0.047, h["ey"] + 0.004
         p.press_hair(zf, zb, h["y0"], h["y1"], 0.012)
-        H = h["top"] - zf + 0.006
-        rings = [_ring(h, zf, zb, 0.004, dz=0.004)]
-        for t, ex in ((0.0, 0.014), (0.25, 0.021), (0.5, 0.023), (0.72, 0.022), (0.88, 0.012)):
-            rings.append([(x, y, z + (zf + H - z) * t) for x, y, z in _ring(h, zf, zb, ex)])
-        for k, u in ((0.86, 1.0), (0.6, 1.05), (0.3, 1.07)):
-            rings.append([(x, y, zf + H * u) for x, y, z in _ring(h, zf, zb, 0.012, k=k)])
+        H = h["top"] - zf - 0.010
+        rings = [_ring(h, zf, zb, 0.003, dz=0.004)]
+        for t, ex, k in ((0.0, 0.009, 1.0), (0.22, 0.014, 1.0), (0.45, 0.015, 1.0), (0.66, 0.013, 0.995), (0.84, 0.009, 0.975), (0.95, 0.004, 0.93)):
+            rings.append([(x, y, z + (zf + H - 0.004 * (y > h["cy"]) - z) * t) for x, y, z in _ring(h, zf, zb, ex, k=k)])
+        for k, u in ((0.82, 1.03), (0.62, 1.075), (0.40, 1.10), (0.2, 1.11)):
+            rings.append([(x, y, zf + H * u) for x, y, z in _ring(h, zf, zb, 0.004, k=k)])
         base = rings_mesh(p.name + "_hatbase", rings, [wool_mat(p.name + "_hatb", tuple(c * 0.5 for c in rgb))], subsurf=1)
         p.attach(base, "Head")
-        P, N = surf_samples(rings[1:], 40000, seed=seed_of(p.name))
-        fur = strands(p.name + "_hatfur", P, N, fur_mat(p.name + "_hatfurm", rgb), length=0.021, n=n, down=0.35, jitter=0.3,
-                      curl=0.35, radius=0.00045, seed=seed_of(p.name))
+        P, N = surf_samples(rings[1:], 80000, seed=seed_of(p.name))
+        fur = strands(p.name + "_hatfur", P, N, fur_mat(p.name + "_hatfurm", rgb), length=0.0125, n=n, down=0.45, jitter=0.3,
+                      curl=0.30, radius=0.00042, seed=seed_of(p.name))
         p.attach(fur, "Head")
         p.hat_z = zf
+        p.hat = [base, fur]
+        p.hat_c = np.array([0, h["cy"], zf + 0.03])
+        p.hat_r = (h["rx"] + 0.022, h["ry"] + 0.022)
     return f
 
 
@@ -718,7 +738,7 @@ def cap8(rgb=(0.13, 0.115, 0.10), rgb2=(0.30, 0.27, 0.24), tilt=0.0):
         h = p.head_frame()
         zf, zb = h["ey"] + 0.052, h["ey"] + 0.004
         p.press_hair(zf, zb, h["y0"], h["y1"], 0.013)
-        ztop = h["top"] - 0.012
+        ztop = h["top"] - 0.020
         segs = 80
         rings = [_ring(h, zf, zb, 0.001, segs, dz=0.004), _ring(h, zf, zb, 0.006, segs), _ring(h, zf, zb, 0.008, segs, dz=0.017)]
 
@@ -839,23 +859,32 @@ def turtleneck(rgb=(0.055, 0.055, 0.06)):
                 y0, y1 = np.percentile(band[:, 1], 3), np.percentile(band[:, 1], 97)
                 ry, cy = (y1 - y0) / 2, (y0 + y1) / 2
             ex = (0.030, 0.022, 0.016, 0.012, 0.008, 0.007, 0.013, 0.016)[k]
-            rings.append([(math.sin(a) * (rx + ex), cy - math.cos(a) * (ry + ex), z + 0.010 * -math.cos(a)) for a in
+            low = (0.060, 0.030, 0.008)[k] if k < 3 else 0.0      # the collar reaches down to the jumper at the back
+            rings.append([(math.sin(a) * (rx + ex), cy - math.cos(a) * (ry + ex) + low * 0.35 * max(0, -math.cos(a)),
+                           z + 0.010 * -math.cos(a) - low * max(0.0, 0.25 - math.cos(a)) / 1.25) for a in
                           [2 * math.pi * i / 56 for i in range(56)]])
         ob = rings_mesh(p.name + "_tneck", rings, [wool_mat(p.name + "_tn", rgb, knit=70)], close_top=False, solid=0.003)
-        # the neck inside the collar is knitwear too, so no skin shows through; the chin and the jaw stay skin
-        me = p.head.data
-        me.materials.append(wool_mat(p.name + "_tn2", rgb))
-        k = len(me.materials) - 1
+        # the neck inside the collar gets thinner, so the skin never pokes through; the chin stays as it is
         q = np.array(rings[6])
-        cx, cy, rx, ry = 0.0, (q[:, 1].min() + q[:, 1].max()) / 2, np.ptp(q[:, 0]) / 2, np.ptp(q[:, 1]) / 2
-        back = np.clip((co[:, 1] - cy) / ry * 2.0, 0, 1)
-        r = np.hypot((co[:, 0] - cx) / rx, (co[:, 1] - cy) / ry) - 0.30 * back
-        inside = (r < 0.97) & (co[:, 2] < nb.z + 0.052) | (co[:, 2] < nb.z + 0.012) | \
-                 ((co[:, 2] < nb.z + 0.050) & (co[:, 1] > cy + 0.25 * ry))
+        cx, cy = 0.0, (q[:, 1].min() + q[:, 1].max()) / 2
+        ztop = q[:, 2]
+        ang = np.arctan2(co[:, 0], -(co[:, 1] - cy))
+        qa = np.arctan2(q[:, 0], -(q[:, 1] - cy))
+        o = np.argsort(qa)
+        zt = np.interp(ang, qa[o], ztop[o])
+        k = np.clip((zt - 0.002 - co[:, 2]) / 0.016, 0, 1) * (w > 0.05) * (np.hypot(co[:, 0], co[:, 1] - cy) < 0.12)
+        d = np.stack([co[:, 0] - cx, co[:, 1] - cy, np.zeros(len(co))], 1)
+        p._move(p.head, (-d * (0.17 * k)[:, None]).astype(np.float32))
+        # nape and base of the throat under the collar are knitwear (never anything near the chin)
+        me = p.head.data
+        me.materials.append(wool_mat(p.name + "_tn2", rgb, knit=0))
+        kk = len(me.materials) - 1
+        ry6 = np.ptp(q[:, 1]) / 2
         for f_ in me.polygons:
+            c_ = f_.center
             if me.materials[f_.material_index].name.startswith(p.name + "_skin") and (
-                    all(inside[v] for v in f_.vertices) or (f_.center.z < nb.z + 0.055 and f_.center.y > cy + 0.15 * ry)):
-                f_.material_index = k
+                    c_.z < nb.z + 0.004 or (c_.y > cy + 0.25 * ry6 and c_.z < nb.z + 0.045) or (c_.y > cy - 0.45 * ry6 and c_.z < nb.z + 0.030)):
+                f_.material_index = kk
         p.attach(ob, "Neck")
     return f
 
@@ -879,9 +908,9 @@ CAST = {
 EXTRAS = [
     dict(body="cm1", scale=1.06), dict(body="m20", head="m02", tex="navyhood", scale=0.88),
     dict(body="f01", scale=0.93), dict(body="m13", head="b2", tex="greyzip", scale=0.89),
-    dict(body="m02", head="m16", tex="greenknit", scale=0.87), dict(body="f02", scale=0.92),
-    dict(body="m20", head="m09", tex="redhood", scale=0.89), dict(body="cf1", scale=1.07),
-    dict(body="m06", head="m11", tex="blueshirt", scale=0.90), dict(body="cf1", scale=1.13),
+    dict(body="m02", head="m16", tex="greenknit", scale=0.87), dict(body="f02", head="f03", scale=0.92),
+    dict(body="m20", head="b1", tex="redhood", scale=0.89), dict(body="cf1", scale=1.07),
+    dict(body="m06", head="med", tex="blueshirt", scale=0.90), dict(body="cf1", scale=1.13),
     dict(body="m10", head="m06", tex="blacktrack", scale=0.91), dict(body="m02", head="b6", tex="greyknit", scale=0.88),
     dict(body="m04", head="m01", tex="olivejacket", scale=0.90), dict(body="f04", scale=0.93),
     dict(body="m01", head="m08", scale=0.88), dict(body="m16", scale=0.90),

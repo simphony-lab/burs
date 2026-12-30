@@ -8,6 +8,7 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
+import food
 from people import ASSETS, Mat, lin, mesh_obj
 
 SURF = os.path.join(ASSETS, "surf")
@@ -626,6 +627,13 @@ class Corridor(School):
             ob.rotation_euler = (0, 0, math.radians(-a))
             ob.keyframe_insert("rotation_euler", frame=t * 24 + 1)
 
+    def swing_door(self, i, ang, length):
+        """Locker door i follows ang(t seconds), frame by frame."""
+        ob = self.doors[i]
+        for f in range(int(length * 24) + 2):
+            ob.rotation_euler = (0, 0, math.radians(-max(0.0, float(ang(np.float64(f / 24))))))
+            ob.keyframe_insert("rotation_euler", index=2, frame=f + 1)
+
     def _entrance(self, b):
         m = self.m
         # frame, two glazed leaves on hinges
@@ -659,6 +667,17 @@ class Corridor(School):
                 ob.rotation_euler = (0, 0, math.radians(-s * a))
                 ob.keyframe_insert("rotation_euler", frame=t * 24 + 1)
 
+    def swing_leaf(self, i, ang, length):
+        """Leaf i follows ang(t seconds) degrees exactly, frame by frame (somebody's hand is on it)."""
+        ob, s = self.leaves[i]
+        for f in range(int(length * 24) + 2):
+            ob.rotation_euler = (0, 0, math.radians(-s * float(ang(np.float64(f / 24)))))
+            ob.keyframe_insert("rotation_euler", index=2, frame=f + 1)
+        for o in [ob]:
+            for fc in o.animation_data.action.fcurves if hasattr(o.animation_data.action, "fcurves") else []:
+                for k in fc.keyframe_points:
+                    k.interpolation = "LINEAR"
+
     def _light(self, sunny):
         X = self.X
         _, d = sun(17 if sunny else 14, 74, self.sun_e, (1.0, 0.86, 0.68), 0.7)
@@ -681,44 +700,65 @@ class Corridor(School):
 # ============================================================================ canteen (scenes 3 and 5)
 
 class Canteen(School):
-    """x -6..6 (windows on the +x side), y 0 (door from the corridor) .. 14.5 (serving line)."""
-    X, L, H = 6.0, 14.5, 3.3
-    TABLES = [(-3.0, 3.2), (1.6, 4.4), (-3.1, 6.6), (1.9, 7.9), (-2.9, 10.2), (2.2, 11.2), (4.6, 2.2), (-5.0, 12.6)]
+    """Big school canteen, 26 x 33.5 m: six rows of tables, square pillars, windows along +X, serving line at the far end (+Y),
+    door from the corridor at y = 0. Tables 0..5 are the ones the story happens at."""
+    X, L, H = 13.0, 33.5, 4.3
+    COLS, Y0, DY, ROWS = (-9.6, -6.05, -2.75, 2.75, 6.05, 9.6), 4.4, 2.75, 9
+    HERO = [(2.75, 7.15), (-2.75, 9.90), (2.75, 12.65), (2.75, 4.40), (-2.75, 4.40), (-2.75, 15.40)]
     TW, TD, TZ = 1.5, 0.80, 0.735
+    SEATS = ((-0.37, -1), (0.37, -1), (-0.37, 1), (0.37, 1))
 
-    def __init__(self):
+    @classmethod
+    def layout(cls):
+        t = list(cls.HERO)
+        for j in range(cls.ROWS):
+            for x in cls.COLS:
+                c = (x, round(cls.Y0 + j * cls.DY, 3))
+                if c not in t:
+                    t.append(c)
+        return t
+
+    def __init__(self, taken=None):
+        """taken: set of occupied seats (table, chair); food stands only where somebody eats (or has just left)."""
         super().__init__(9)
+        self.taken = set() if taken is None else taken
         X, L, H, m = self.X, self.L, self.H, self.m
         m["floor"] = surf("checker", "Tiles074", None, 0.42, rough=0.22, bump=0.25, dirt=0.4, spec=0.5)
         m["tile"] = surf("walltile", "Tiles133A", (0.62, 0.72, 0.70), 0.8, rough_mul=0.8, bump=0.5, dirt=0.15, spec=0.5)
         m["cream"] = surf("cream", "Plaster001", (0.82, 0.76, 0.62), 0.4, bump=0.6, dirt=0.18)
         m["ttop"] = surf("tabletop", "Wood026", (0.70, 0.55, 0.36), 1.1, rough=0.3, bump=0.15, dirt=0.2, spec=0.5)
         m["leg"] = plain("tleg", (0.20, 0.21, 0.22), 0.4, metal=0.6)
-        m["tray"] = plain("tray", (0.50, 0.26, 0.15), 0.35, var=0.15)
-        m["plate"] = plain("plate", (0.90, 0.89, 0.85), 0.12, spec=0.55)
-        m["soup"] = plain("soup", (0.50, 0.10, 0.05), 0.12, spec=0.5, bump=0.4, scale=90, var=0.4)
-        m["mash"] = plain("mash", (0.86, 0.76, 0.46), 0.55, bump=1.0, scale=70, var=0.15)
-        m["cutlet"] = plain("cutlet", (0.34, 0.18, 0.09), 0.5, bump=1.0, scale=120, var=0.5)
-        m["bread"] = plain("bread", (0.52, 0.34, 0.20), 0.8, bump=0.8, scale=150, var=0.3)
-        m["tea"] = plain("tea", (0.45, 0.17, 0.04), 0.05, spec=0.5)
-        m["glassw"] = plain("glassw", (0.92, 0.95, 0.95), 0.03, spec=0.5, trans=0.9)
+        self.TABLES = self.layout()
+        self.tables = [(x - self.TW / 2, x + self.TW / 2, y - self.TD / 2, y + self.TD / 2, self.TZ) for x, y in self.TABLES]
         b = Batch("cant")
         b.box(-X, X, 0, L, -0.05, 0, m["floor"])
         b.box(-X - 0.2, X + 0.4, -0.2, L + 0.2, H, H + 0.1, m["ceil"])
-        wins = [(y, y + 2.2, 0.90, 2.86) for y in (0.9, 4.0, 7.1, 10.2)]
+        wins = [(y, y + 2.5, 0.90, 3.35) for y in np.arange(1.2, L - 2.6, 3.62)]
         self.wins = wins
-        kw = dict(panel=1.45, lo=m["tile"], hi=m["cream"])
+        kw = dict(panel=1.55, lo=m["tile"], hi=m["cream"])
         self.wall(b, "y", X, X + 0.38, -0.2, L, H, wins, inner=X, **kw)
         self.wall(b, "y", -X - 0.15, -X, -0.2, L, H, [], inner=-X, **kw)
         self.wall(b, "x", -0.15, 0.0, -X, X, H, [(-0.95, 0.95, 0, 2.2)], **kw)
-        self.wall(b, "x", L, L + 0.15, -X, X, H, [(-2.6, 2.6, 0.95, 2.15)], **kw)
+        self.wall(b, "x", L, L + 0.15, -X, X, H, [(-7.0, 7.0, 0.95, 2.35)], **kw)
         for x0, x1 in ((-1.04, -0.95), (0.95, 1.04)):
             b.box(x0, x1, -0.17, 0.03, 0, 2.28, m["frame"])
         b.box(-1.04, 1.04, -0.17, 0.03, 2.2, 2.28, m["frame"])
+        for sx in (-1, 1):                                   # both leaves stand open, hooked to the wall
+            b.box(*sorted((sx * 0.97, sx * 1.86)), 0.05, 0.09, 0.01, 2.18, m["door"])
+            b.box(*sorted((sx * 1.70, sx * 1.74)), 0.09, 0.13, 0.95, 1.12, m["metal"])
         for i, w in enumerate(wins):
             self.window(b, X, X + 0.38, *w, plant="potted_plant_04" if i % 2 else "potted_plant_02")
-        for y in np.arange(1.8, L, 3.1):
-            for x in (-3.6, 0.0, 3.6):
+        # pillars and beams make the depth readable
+        self.pillars = []
+        for x in (-4.4, 4.4):
+            for y in (8.525, 16.775, 25.025):
+                b.box(x - 0.22, x + 0.22, y - 0.22, y + 0.22, 0, 1.55, m["tile"])
+                b.box(x - 0.215, x + 0.215, y - 0.215, y + 0.215, 1.55, H, m["cream"])
+                b.box(x - 0.224, x + 0.224, y - 0.224, y + 0.224, 1.535, 1.565, m["stripe"])
+                self.pillars.append((x, y))
+            b.box(x - 0.18, x + 0.18, 0, L, H - 0.32, H, m["ceil"])
+        for y in np.arange(2.6, L, 4.1):
+            for x in (-10.4, -6.9, -1.75, 1.75, 6.9, 10.4):
                 self.tube_lamp(b, x, y, H, "x")
         # corridor glimpse behind the door
         b.box(-3, 3, -3.6, -0.15, -0.05, 0, m["floor"])
@@ -730,59 +770,52 @@ class Canteen(School):
         self.tube_lamp(b, 0.0, -1.9, 3.3, "x")
         # serving line
         st = plain("steelc", (0.58, 0.58, 0.60), 0.3, metal=1.0, var=0.1)
-        b.box(-3.0, 3.0, L - 0.95, L - 0.02, 0, 0.86, st)
-        b.box(-3.05, 3.05, L - 1.0, L - 0.02, 0.86, 0.90, m["frame"])
+        W = 7.2
+        b.box(-W, W, L - 0.95, L - 0.02, 0, 0.86, st)
+        b.box(-W - 0.05, W + 0.05, L - 1.0, L - 0.02, 0.86, 0.90, m["frame"])
         for k in range(3):
-            b.cyl((-3.0, L - 1.10 - k * 0.09, 0.82), (3.0, L - 1.10 - k * 0.09, 0.82), 0.013, m["metal"], 8)
-        for x in (-2.9, 0.0, 2.9):
+            b.cyl((-W, L - 1.10 - k * 0.09, 0.82), (W, L - 1.10 - k * 0.09, 0.82), 0.013, m["metal"], 8)
+        for x in np.linspace(-W + 0.1, W - 0.1, 6):
             b.cyl((x, L - 0.2, 0.9), (x, L - 0.2, 1.42), 0.018, m["metal"], 8)
-        b.box(-3.0, 3.0, L - 0.62, L - 0.15, 1.42, 1.45, m["frame"])
-        for i in range(9):
-            self._bowl(b, -2.6 + i * 0.62, L - 0.62, 0.90, i)
+        b.box(-W, W, L - 0.62, L - 0.15, 1.42, 1.45, m["frame"])
         # kitchen behind the hatch
-        b.box(-3.4, 3.4, L + 2.4, L + 2.5, 0, 3.3, m["tile"])
-        b.box(-3.4, 3.4, L + 0.15, L + 2.5, -0.05, 0, m["floor"])
-        b.box(-3.4, 3.4, L + 0.15, L + 2.5, 3.2, 3.3, m["ceil"])
-        b.box(-2.0, 1.4, L + 1.7, L + 2.35, 0, 0.88, st)
-        for x in (-1.5, -0.8, 0.2, 0.9):
-            b.lathe((x, L + 2.0, 0.88), [(0.0, 0), (0.2, 0), (0.2, 0.28), (0.21, 0.29), (0.0, 0.30)], st, 18)
-        text("С Т О Л О В А Я", (0, L - 0.02, 2.62), (math.pi / 2, 0, 0), 0.30, m["red"])
-        poster("menu", 3.45, L, 1.72, 0.62, 0.85, -1, "x")
-        poster("p_hands", -3.4, L, 1.75, 0.6, 0.8, -1, "x")
-        poster("board", -X, 4.9, 1.95, 1.5, 0.92, 1)
-        poster("p_hands", -X, 8.4, 1.95, 0.55, 0.75, 1)
-        poster("p_fire", -X, 9.3, 1.95, 0.55, 0.75, 1)
-        prop("wall_clock", (-X + 0.03, 6.8, 2.6), rot=(0, 0, math.pi / 2), s=1.2)
-        prop("korean_fire_extinguisher_01", (-5.7, 0.35, 0), 0.6)
-        prop("potted_plant_02", (5.5, 13.6, 0), 0.4, 1.5)
-        prop("potted_plant_02", (-5.5, 13.9, 0), 1.4, 1.4)
-        self.chairs = []
+        b.box(-7.6, 7.6, L + 2.4, L + 2.5, 0, 3.3, m["tile"])
+        b.box(-7.6, 7.6, L + 0.15, L + 2.5, -0.05, 0, m["floor"])
+        b.box(-7.6, 7.6, L + 0.15, L + 2.5, 3.2, 3.3, m["ceil"])
+        b.box(-5.0, 4.4, L + 1.7, L + 2.35, 0, 0.88, st)
+        for x in (-4.3, -3.4, -1.5, -0.8, 0.2, 0.9, 2.4, 3.3):
+            b.lathe((x, L + 2.0, 0.88), [(0.0, 0), (0.2, 0), (0.2, 0.28), (0.21, 0.29), (0.0, 0.30)], st, 24)
+        text("С Т О Л О В А Я", (0, L - 0.02, 3.05), (math.pi / 2, 0, 0), 0.52, m["red"])
+        poster("menu", 8.1, L, 1.80, 0.9, 1.2, -1, "x")
+        poster("p_hands", -8.2, L, 1.85, 0.8, 1.05, -1, "x")
+        for y in (5.6, 19.0):
+            poster("board", -X, y, 2.15, 2.2, 1.35, 1)
+        for y in (9.4, 12.5, 24.0):
+            poster("p_hands", -X, y, 2.1, 0.7, 0.95, 1)
+            poster("p_fire", -X, y + 1.1, 2.1, 0.7, 0.95, 1)
+        poster("timetable", 3.2, 0.0, 1.9, 1.6, 1.15, 1, "x")
+        prop("wall_clock", (0.0, 0.03, 3.0), rot=(0, 0, math.pi), s=1.6)
+        prop("korean_fire_extinguisher_01", (-2.3, 0.35, 0), 0.6)
+        prop("metal_trash_can", (-10.5, 0.45, 0), math.pi, 0.9)
+        for x, y, r_, s_ in ((12.4, 32.6, 0.4, 1.5), (-12.4, 32.7, 1.4, 1.4), (12.4, 0.6, 2.0, 1.4), (-12.4, 0.6, 0.7, 1.5)):
+            prop("potted_plant_02", (x, y, 0), r_, s_)
         for i, (x, y) in enumerate(self.TABLES):
-            self._table(b, x, y, i)
+            self._table_top(b, x, y)
         b.done(smooth=True)
+        food.reset()
+        self.chairs, self.meals = {}, {}
+        for i, (x, y) in enumerate(self.TABLES):
+            self._table_things(x, y, i)
+        for k in range(13):
+            food.put(("mash", "soup0", "grechka", "soup1", "pasta")[k % 5], (-6.4 + k * 1.06, L - 0.62, 0.90), k * 1.1)
+            food.put(("compote", "tea")[k % 2], (-6.0 + k * 1.06, L - 0.45, 0.90), k)
         cols = [(0.16, 0.2, 0.38), (0.42, 0.1, 0.1), (0.10, 0.10, 0.11), (0.18, 0.32, 0.22), (0.45, 0.35, 0.1), (0.34, 0.14, 0.3)]
         for i, (x, y) in enumerate(self.TABLES):
-            for k in range(2):
-                backpack((x + self.r.choice((-1.0, 1.05)) * 0.98, y + self.r.choice((-0.62, 0.62)), 0), self.r.uniform(0, 6), cols[(i * 2 + k) % 6]) \
-                    if (i, k) not in ((0, 1), (1, 1), (2, 1), (4, 1)) else backpack((x - 1.0, y + 0.55, 0), self.r.uniform(0, 6), cols[(i + k) % 6])
+            if i < 6 or i % 2 == 0:
+                backpack((x + (0.99 if x > 0 else -0.99), y + self.r.choice((-0.22, 0.22)), 0), self.r.uniform(0, 6), cols[(i * 2) % 6])
         self._light()
 
-    def _bowl(self, b, x, y, z, k):
-        m = self.m
-        if k % 2:
-            b.lathe((x, y, z), [(0.05, 0), (0.055, 0.004), (0.10, 0.035), (0.105, 0.036), (0.098, 0.03), (0.04, 0.008), (0, 0.008)], m["plate"], 22)
-            b.lathe((x, y, z + 0.026), [(0.088, 0), (0.0, 0.001)], m["soup"], 20)
-        else:
-            b.lathe((x, y, z), [(0.06, 0), (0.07, 0.006), (0.115, 0.018), (0.118, 0.02), (0.07, 0.010), (0, 0.010)], m["plate"], 22)
-            b.lathe((x - 0.025, y + 0.01, z + 0.010), [(0.055, 0), (0.05, 0.018), (0.03, 0.030), (0, 0.032)], m["mash"], 14)
-            b.lathe((x + 0.045, y - 0.015, z + 0.011), [(0.036, 0), (0.038, 0.010), (0.026, 0.020), (0, 0.022)], m["cutlet"], 12)
-
-    def _glass(self, b, x, y, z):
-        m = self.m
-        b.lathe((x, y, z), [(0.0, 0.002), (0.027, 0.0), (0.034, 0.095), (0.032, 0.095), (0.026, 0.004)], m["glassw"], 16)
-        b.lathe((x, y, z + 0.004), [(0.0255, 0), (0.0305, 0.066), (0.0, 0.067)], m["tea"], 14)
-
-    def _table(self, b, x, y, i):
+    def _table_top(self, b, x, y):
         m, TW, TD, TZ = self.m, self.TW, self.TD, self.TZ
         b.box(x - TW / 2, x + TW / 2, y - TD / 2, y + TD / 2, TZ - 0.022, TZ, m["ttop"])
         b.box(x - TW / 2 - 0.004, x + TW / 2 + 0.004, y - TD / 2 - 0.004, y + TD / 2 + 0.004, TZ - 0.020, TZ - 0.004, m["leg"])
@@ -791,44 +824,39 @@ class Canteen(School):
                 b.box(x + sx * (TW / 2 - 0.06) - 0.014, x + sx * (TW / 2 - 0.06) + 0.014, y + sy * (TD / 2 - 0.05) - 0.014,
                       y + sy * (TD / 2 - 0.05) + 0.014, 0, TZ - 0.022, m["leg"])
             b.box(x + sx * (TW / 2 - 0.06) - 0.012, x + sx * (TW / 2 - 0.06) + 0.012, y - TD / 2 + 0.05, y + TD / 2 - 0.05, 0.12, 0.145, m["leg"])
-        for k, (dx, side) in enumerate(((-0.37, -1), (0.37, -1), (-0.37, 1), (0.37, 1))):
-            cy = y + side * (TD / 2 + 0.13)
-            ch = prop("SchoolChair_01", (x + dx, cy, 0), math.pi if side > 0 else 0.0, 0.93)
-            ch.rotation_euler.z += self.r.uniform(-0.12, 0.12)
-            self.chairs.append(ch)
-            ty = y + side * 0.19
-            tx = x + dx + self.r.uniform(-0.02, 0.02)
-            M = Matrix.Translation((tx, ty, TZ)) @ Matrix.Rotation(self.r.uniform(-0.08, 0.08), 4, "Z")
-            b.box(-0.19, 0.19, -0.135, 0.135, 0.0, 0.007, m["tray"], M)
-            for e in ((-0.19, 0.19, -0.135, -0.128), (-0.19, 0.19, 0.128, 0.135), (-0.19, -0.183, -0.128, 0.128), (0.183, 0.19, -0.128, 0.128)):
-                b.box(*e, 0.007, 0.018, m["tray"], M)
-            self._bowl(b, tx - 0.07, ty - side * 0.01, TZ + 0.007, i + k)
-            self._glass(b, tx + 0.125, ty - side * 0.06, TZ + 0.007)
-            if self.r.random() < 0.7:
-                b.box(-0.045, 0.045, -0.04, 0.04, 0, 0.013, m["bread"],
-                      Matrix.Translation((tx + 0.12, ty + side * 0.06, TZ + 0.008)) @ Matrix.Rotation(self.r.uniform(0, 3), 4, "Z"))
-            b.box(-0.004, 0.004, -0.085, 0.085, 0.0, 0.003, m["metal"], Matrix.Translation((tx + 0.045, ty, TZ + 0.008)) @ Matrix.Rotation(0.15, 4, "Z"))
-        for q in range(2):
-            b.lathe((x + self.r.uniform(-0.1, 0.1), y + self.r.uniform(-0.05, 0.05), TZ), [(0.0, 0), (0.018, 0), (0.02, 0.05), (0.012, 0.062), (0, 0.064)],
-                    m["frame"], 10)
+
+    def _table_things(self, x, y, i):
+        TZ = self.TZ
+        for k, (dx, side) in enumerate(self.SEATS):
+            # the back of a chair is behind the one who sits on it, away from the table
+            ch = prop("SchoolChair_01", (x + dx, y + side * (self.TD / 2 + 0.115), 0), 0.0 if side > 0 else math.pi, 0.93)
+            ch.rotation_euler.z += self.r.uniform(-0.06, 0.06)
+            self.chairs[(i, k)] = ch
+            sd = (i * 7 + k * 3) % 23 if (i, k) in self.taken or self.r.random() < 0.10 else None
+            tx, ty = x + dx * 0.98 + self.r.uniform(-0.01, 0.01), y + side * 0.225
+            M = Matrix.Translation((tx, ty, TZ)) @ Matrix.Rotation((math.pi if side > 0 else 0.0) + self.r.uniform(-0.05, 0.05), 4, "Z")
+            if sd is not None:
+                self.meals[(i, k)] = food.meal(M, sd)
+        food.put("salt", (x + self.r.uniform(-0.03, 0.03), y + 0.02, TZ), 0)
+        food.put("napkins", (x + self.r.choice((-1, 1)) * 0.70, y + self.r.uniform(-0.03, 0.03), TZ), self.r.uniform(0, 3))
 
     def seat(self, ti, k):
         """World seat position + heading for chair k (0,1 south side; 2,3 north side) of table ti."""
         x, y = self.TABLES[ti]
-        dx, side = ((-0.37, -1), (0.37, -1), (-0.37, 1), (0.37, 1))[k]
-        return (x + dx, y + side * (self.TD / 2 + 0.16)), (180.0 if side < 0 else 0.0)
+        dx, side = self.SEATS[k]
+        return (x + dx, y + side * (self.TD / 2 + 0.150)), (180.0 if side < 0 else 0.0)
 
     def _light(self):
-        X = self.X
+        X, L = self.X, self.L
         sun(20, 62, 6.0, (1.0, 0.87, 0.70), 0.7)
-        world((0.35, 0.5, 0.8), (0.80, 0.86, 0.95), 1.5)
-        for i, (y0, y1, z0, z1) in enumerate(self.wins):
-            area(f"win{i}", (X + 0.10, (y0 + y1) / 2, (z0 + z1) / 2), (1.9, y1 - y0 - 0.1), 85, (0.80, 0.90, 1.0), look=(-1, 0, -0.15), spread=150)
-        for x in (-3.4, 1.0):
-            for y in (3.6, 9.6):
-                area(f"tube{x}{y}", (x, y, self.H - 0.2), (2.6, 3.0), 48, (0.92, 1.0, 0.88), look=(0, 0, -1))
+        world((0.35, 0.5, 0.8), (0.80, 0.86, 0.95), 1.6)
+        for y in (6.0, 16.7, 27.5):
+            area(f"win{y}", (X + 0.02, y, 2.15), (2.4, 9.6), 560, (0.80, 0.90, 1.0), look=(-1, 0, -0.12), spread=155)
+        for x in (-6.6, 3.6):
+            for y in (7.5, 21.5):
+                area(f"tube{x}{y}", (x, y, self.H - 0.35), (8.0, 11.0), 420, (0.93, 1.0, 0.89), look=(0, 0, -1))
         area("hallway", (0, -1.9, 3.15), (2.0, 1.0), 45, (0.92, 1.0, 0.88), look=(0, 0, -1))
-        area("kitchen", (0, self.L + 1.2, 3.0), (3, 1.2), 90, (1.0, 0.93, 0.78), look=(0, 0, -1))
+        area("kitchen", (0, L + 1.2, 3.0), (9, 1.2), 230, (1.0, 0.93, 0.78), look=(0, 0, -1))
 
 
 # ============================================================================ yard (scene 1)
