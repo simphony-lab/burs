@@ -159,6 +159,13 @@ def hair_card_mat(name, src):
         a = M.math("MULTIPLY", M.math("SUBTRACT", t.outputs[1], 0.22), 1.8, clamp=True)
         M.link(a, M.b.inputs["Alpha"])
     M.set(rough=0.5, spec=0.3)
+    # strands let most of the light through: a card must not throw a black patch on the hair under it
+    out = next(n for n in M.m.node_tree.nodes if n.type == "OUTPUT_MATERIAL")
+    lp, tr, mx = M.node("ShaderNodeLightPath"), M.node("ShaderNodeBsdfTransparent"), M.node("ShaderNodeMixShader")
+    M.link(M.math("MULTIPLY", M.math("MAXIMUM", lp.outputs["Is Shadow Ray"], lp.outputs["Is Diffuse Ray"]), 0.85), mx.inputs[0])
+    M.link(M.b.outputs[0], mx.inputs[1])
+    M.link(tr.outputs[0], mx.inputs[2])
+    M.link(mx.outputs[0], out.inputs[0])
     return M.m
 
 
