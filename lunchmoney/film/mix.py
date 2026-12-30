@@ -143,6 +143,32 @@ def hit(name, peak=1.0, t0=0.0, dur=None):
     return x / (np.abs(x).max() + 1e-6) * peak
 
 
+def cut(x, i, dur):
+    i = max(0, int(i))
+    x = x[i:i + int(dur * SR)].copy()
+    f = min(len(x), int(0.06 * SR))
+    x[-f:] *= np.linspace(1, 0, f)
+    return x
+
+
+def splice(x, keep, xf=0.012):
+    """Only the frames that are shown, one after another; short crossfades instead of clicks."""
+    out, k = [], int(xf * SR)
+    for j, (a, b) in enumerate(keep):
+        i0, i1 = (a - 1) * SR // FPS, b * SR // FPS
+        y = x[:, i0:i1].copy()
+        if j and k:
+            p0 = keep[j - 1][1] * SR // FPS
+            w = np.linspace(0, 1, k)
+            y[:, :k] = y[:, :k] * np.sqrt(w) + x[:, p0:p0 + k] * np.sqrt(1 - w)
+        out.append(y)
+    out.append(np.zeros((x.shape[0], 3 * SR), np.float32))
+    e = keep[-1][1] * SR // FPS                          # what still sounds after the last frame
+    t = x[:, e:e + 3 * SR]
+    out[-1][:, :t.shape[1]] = t
+    return np.concatenate(out, 1).astype(np.float32)
+
+
 def attack(x, k=0.35):
     """Index where the sound really starts."""
     e = np.abs(x)
@@ -197,48 +223,102 @@ def scene_mix(name):
         sp = 1 + r.uniform(-0.06, 0.06)
         x = np.interp(np.arange(0, len(x) - 1, sp), np.arange(len(x)), x).astype(np.float32)
         put(x, t - 0.055 + r.uniform(-0.01, 0.01), side * 0.7, g * r.uniform(0.75, 1.15), 0.7)
-    # ---- actions
+    # ---- actions, all of them taken from the animation
+    acts = ev["acts"]
+    pays = {w: x for k, t, w, x, *_ in acts if k == "money"}
+    first = lambda x, dur, pre=0.012: cut(x, attack(x) - int(pre * SR), dur)
+    e = p.ev
     mi = 0
-    for kind, t, who, extra, d, side, front in ev["acts"]:
-        g = min(1.2, (2.2 / max(d, 1.0)) ** 0.8)
-        if kind == "money":
-            if extra == "wallet":
-                put(hit("wallet"), t - 0.15, side * 0.6, 0.16 * g)
+    for kind, t, who, extra, d, side, front in acts:
+        if d > 11:
+            continue
+        g = min(1.25, (2.2 / max(d, 0.9)) ** 0.8) * (1.0 if front > -0.2 else 0.8)
+        sd = side * 0.6
+        if kind == "dig":
+            coin = pays.get(who) in ("coins", "mix")
+            put(hit("coins_dig" if coin else "pocket1", t0=float(r.uniform(0, 0.25)), dur=float(extra) + 0.25), t - 0.05, sd, (0.085 if coin else 0.075) * g, 0.6)
+        elif kind == "money":
+            mi += 1
+            if extra == "coins":
+                x = hit("coins_drop")
+                put(x, t + 0.09 - attack(x) / SR, sd, 0.13 * g, 0.7)
             else:
                 x = hit(("money1", "money2")[mi % 2])
-                mi += 1
-                put(x, t + 0.05 - attack(x) / SR, side * 0.6, (0.17 if extra == "stack" else 0.14) * g)
-        elif kind == "pat":
-            x = hit("cloth_pat")
-            a = attack(x)
-            one = x[max(0, a - 700):a + int(0.22 * SR)].copy()
-            one[-3000:] *= np.linspace(1, 0, 3000)
-            for k in range(3):
-                put(one, t + 0.45 + 0.10 + 0.27 + 0.42 * k - 700 / SR, side * 0.5, (0.17, 0.15, 0.12)[k])
+                put(x, t + 0.12 - attack(x) / SR, sd, 0.13 * g, 0.7)
+        elif kind == "sweep":
+            x = hit("money2")
+            put(x, t + 0.05 - attack(x) / SR, sd, 0.12 * g, 0.7)
+        elif kind == "stash":
+            put(hit("pocket2"), t - 0.15, sd, 0.065 * g, 0.6)
+            if extra == "coins":
+                put(hit("coins_dig", dur=0.6), t, sd, 0.045 * g, 0.6)
+        elif kind == "pat1":
+            put(first(hit("cloth_pat"), 0.24), t, sd, 0.13 * g, 0.7)
+        elif kind == "lighter":
+            x = hit("lighter")
+            k = int(np.argmax(np.abs(x[int(0.15 * SR):int(1.4 * SR)]))) + int(0.15 * SR)
+            put(x, t + 0.05 - k / SR, sd, 0.15 * g, 0.8)
+        elif kind == "inhale":
+            put(hit("smoke_in"), t, sd, 0.055 * g * float(extra), 0.7)
+        elif kind == "chair":
+            x = hit(("chair1", "chair2", "chair3")[int(extra) % 3])
+            put(x, t + 0.03 - attack(x, 0.2) / SR, sd, 0.12 * g, 1.2)
+        elif kind == "wipe":
+            put(hit("napkin", dur=float(extra)), t, sd, 0.045 * g)
+        elif kind == "tray":
+            put(hit("tray"), t - 0.05, sd, 0.10 * g, 1.1)
+        elif kind == "wallet":
+            put(hit("wallet"), t - 0.1, sd, 0.13 * g)
+        elif kind in ("slam1", "slam2"):
+            x = hit("locker_bounce" if kind == "slam1" else "locker_slam")
+            put(x, t - attack(x, 0.6) / SR, sd, (0.27 if kind == "slam1" else 0.42) * g, 1.3)
+        elif kind == "knock":
+            put(first(hit("knock_in"), 0.42), t, sd, 0.22 * g * float(r.uniform(0.8, 1.1)), 1.0)
+        elif kind == "plank":
+            put(hit("plank_take"), t - 0.1, sd, 0.15 * g)
+        elif kind == "wedge":
+            x = hit("plank_wedge")
+            put(x, t - attack(x, 0.5) / SR, sd, 0.25 * g, 1.1)
+        elif kind == "kick":
+            x = hit("plank_kick")
+            put(x, t - attack(x, 0.6) / SR, sd, 0.32 * g, 1.2)
         # the hat gets no sound on purpose
-    e = p.ev
+    if name == "s1":
+        for t in (43.0, 47.4, 51.2):
+            put(hit("bar"), t, 0.4, 0.016)
     if name == "s2":
         put(hit("bell"), 0.0, 0.35, 0.10, 1.6)
-        put(hit("door"), e["enter"] - 0.45, 0.0, 0.17, 1.2)
-        put(hit("door"), e["enter"] + 3.15, 0.0, 0.07, 1.4)
+        put(hit("door"), e["push"] - 0.12, 0.15, 0.17, 1.2)
+        x = hit("locker_hit")
+        put(band(x, None, 900), e["shut"] + 0.93 - attack(x) / SR, 0.0, 0.17, 1.4)
     if name == "s3":
-        put(hit("count"), e["pay1"] + 4.75, 0.2, 0.13)
-        for t, sd in ((6.0, -0.7), (15.5, 0.75), (27.0, -0.6), (41.0, 0.6)):
+        for t, sd in ((6.0, -0.7), (18.5, 0.75), (39.0, -0.6), (64.0, 0.6), (90.0, -0.4)):
             put(hit("chairs"), t, sd, 0.035, 1.5)
     if name == "s4":
         tk = e["take"]
-        x = hit("scuffle")
-        put(x, tk + 2.0, -0.2, 0.20)
-        x = hit("locker_hit")
-        put(x, tk + 1.95 - attack(x) / SR, -0.3, 0.16)
-        x = hit("locker_hit")
-        put(x, EVT["s4_hit"](e) - attack(x) / SR, -0.15, 0.30)
-        x = hit("locker_slam")
-        put(x, tk + 5.17 - attack(x, 0.6) / SR, -0.15, 0.42, 1.3)
+        x = hit("locker_open")
+        put(x, tk + 1.95 - attack(x, 0.3) / SR, -0.3, 0.13, 1.1)
+        for t, n, t0, g in ((0.30, "scuffle", 0.0, 0.17), (1.10, "struggle", 1.35, 0.13), (2.55, "scuffle", 0.4, 0.15), (3.30, "cloth", 0.0, 0.12), (3.75, "struggle", 1.35, 0.14), (4.60, "scuffle", 0.0, 0.17),
+                            (5.70, "cloth", 0.2, 0.13), (6.90, "cloth", 0.0, 0.09), (7.70, "scuffle", 0.6, 0.10), (9.55, "cloth", 0.1, 0.12), (10.70, "struggle", 1.4, 0.12)):
+            put(hit(n, t0=t0), tk + t, -0.2, g, 1.0)
+        for t in (0.45, 3.60, 4.60, 5.65, 6.60, 7.05, 8.25):
+            put(first(hit("cloth_pat"), 0.25), tk + t, -0.2, 0.15, 0.9)
+        for t, g in ((4.75, 0.17), (5.80, 0.15), (6.75, 0.22)):
+            x = hit("locker_hit")
+            put(x, tk + t - attack(x) / SR, -0.2, g, 1.1)
+        put(hit("wallet"), e["wallet"] + 0.45, 0.2, 0.11)
     if name == "s5":
         put(hit("bell"), e["bell"], 0.2, 0.13, 1.7)
-        for k, (dt, sd, g) in enumerate(((0.35, -0.6, 0.13), (0.75, 0.5, 0.14), (1.25, -0.2, 0.12), (1.9, 0.7, 0.10), (2.5, -0.7, 0.08))):
-            put(hit("chairs", t0=0.15 * k), e["bell"] + dt + 0.3, sd, g, 1.4)
+        x = hit("leaving").copy()
+        x *= np.interp(np.arange(len(x)) / SR, [0, 1.2, 7.0, len(x) / SR], [0, 1, 0.8, 0])
+        put(x, e["bell"] + 0.6, -0.25, 0.15, 1.2)
+        put(np.roll(x, 3 * SR), e["bell"] + 0.9, 0.45, 0.11, 1.2)
+        put(hit("leaving", t0=5.0, dur=5.5), e["exit"] + 1.6, 0.3, 0.06, 1.3)
+    # ---- the jump cuts: the same pieces go away as in the picture
+    keep = p.kept()
+    n = sum(b - a + 1 for a, b in keep) * SR // FPS
+    buf, send = splice(buf, keep), splice(send, keep)
+    duck = splice(duck[None], keep, 0.0)[0]
     # ---- room
     out = buf.copy()
     if ROOM[name]:
@@ -259,6 +339,11 @@ def scene_mix(name):
     k = int(0.35 * SR)
     dk = np.convolve(np.pad(duck, (k // 2, k - k // 2 - 1), "edge")[::1], np.ones(k) / k, "valid")[:len(duck)] if False else smooth(duck, k)
     g = ref * db(lev) / rms(b1) * (1 - 0.28 * dk) * 1.4
+    if name == "s4":                                  # he shouts and the corridor goes silent; nobody talks while it happens
+        t = np.arange(len(g)) / SR
+        on = lambda v: p.edit(v) if p.edit(v) is not None else on(v + 0.05)
+        q = [on(v) for v in (e["hush"] - 0.5, e["hush"] + 0.5, e["take"] + 13.0, e["off"], e["off"] + 5.0)]
+        g = g * np.interp(t, q, [1, 0.26, 0.34, 0.45, 0.7])
     out[0] += (b1 * 0.85 + b2 * 0.4) * g
     out[1] += (b2 * 0.85 + b1 * 0.4) * g
     return out, n
@@ -267,9 +352,6 @@ def scene_mix(name):
 def smooth(x, k):
     c = np.cumsum(np.concatenate([np.zeros(1), np.pad(x, (k // 2, k - k // 2), "edge").astype(np.float64)]))
     return ((c[k:] - c[:-k]) / k)[:len(x)].astype(np.float32)
-
-
-EVT = {"s4_hit": lambda e: e["take"] + 2.80}
 
 
 def limiter(x, ceil=0.89):

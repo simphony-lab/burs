@@ -780,6 +780,7 @@ class Acting(M.Stage):
         base = np.array(objs[0].location)
         if t0 > 0:
             a.lean(t0 - 0.55, t0 + 0.45, 19, 0, 0.4)
+            self.acts.append(("tray", t0, a.name, 1))
         self.follow(objs, t0, t1, place, fade=lift)
         for s in "LR":
             sg = 1 if s == "L" else -1

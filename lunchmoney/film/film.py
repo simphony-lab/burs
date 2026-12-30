@@ -825,7 +825,8 @@ def rest_hands(st, a, t1=1e6):
     T = np.arange(st.n) / FPS
     for sd in "LR":
         sg = 1 if sd == "L" else -1
-        lap = r.random() < (0.35 if sd == "L" else 0.12)
+        r.random()
+        lap = False                                       # under the table the hand would be pushed up through the plate
         lx, ly, ph = r.uniform(0.315, 0.345), r.uniform(0.11, 0.18), r.uniform(0, 6)
 
         def keys(sv, sg=sg, lap=lap, lx=lx, ly=ly, ph=ph):

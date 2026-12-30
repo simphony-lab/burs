@@ -13,25 +13,9 @@ import film as F  # noqa: E402
 import motion as M  # noqa: E402
 
 OUT = os.path.join(os.path.dirname(HERE), "data", "events_{}.json")
-log = []
-
-
-def wrap(name, kind, pick):
-    old = getattr(F.Film, name)
-
-    def fn(self, *a, **k):
-        log.append((kind, *pick(*a, **k)))
-        return old(self, *a, **k)
-    setattr(F.Film, name, fn)
-
-
-wrap("handoff", "money", lambda giver, receiver, t, gs, rs, prop="notes", **k: (t, giver, prop))
-wrap("pat", "pat", lambda who, whom, t0, t1, side, n=3: (t0, whom, n))
-wrap("fix_hat", "hat", lambda who, t, dur=1.7: (t, who, dur))
 
 
 def run(scene):
-    log.clear()
     st = F.build(scene, 1, 2)
     n, fps = st.n, F.FPS
     pos, fwd, right = np.zeros((n, 3)), np.zeros((n, 3)), np.zeros((n, 3))
@@ -54,15 +38,17 @@ def run(scene):
             v = np.linalg.norm(np.gradient(f[:, :2], axis=0), axis=1) * fps
             v = np.convolve(v, np.ones(3) / 3, "same")
             moving = v > 0.9
-            for i in range(2, n - 1):
+            last = n - 1 if getattr(a, "gone", None) is None else min(n - 1, int(a.gone * fps))
+            for i in range(2, last):
                 if moving[i - 2] and not moving[i] and moving[max(0, i - 9):i - 1].sum() >= 4 and not any(
                         e[0] == "step" and e[2] == name and e[3] == s and abs(e[1] - i / fps) < 0.35 for e in ev[-6:]):
                     ev.append(("step", round((i - 1) / fps, 3), name, s, *where(f[i], i), bool(a.main)))
         for env, _, t0 in a.lips:
             lines.setdefault(name, []).append([round(t0, 3), *where(a.eye()[int(t0 * fps)], t0 * fps)])
     acts = []
-    for kind, t, who, extra in log:
-        acts.append([kind, round(t, 3), who, extra, *where(st.actors[who].eye()[min(n - 1, int(t * fps))], t * fps)])
+    for kind, t, who, extra in sorted(st.acts, key=lambda q: q[1]):
+        i = min(n - 1, max(0, int(t * fps)))
+        acts.append([kind, round(float(t), 3), who, extra, *where(st.actors[who].PG["Spine2"][i], i)])
     json.dump(dict(n=n, steps=[e[1:] for e in ev], acts=acts, lines=lines), open(OUT.format(scene), "w"), ensure_ascii=False)
     print("EV", scene, "steps", len(ev), "near", sum(1 for e in ev if e[4] < 6), "acts", len(acts), flush=True)
 

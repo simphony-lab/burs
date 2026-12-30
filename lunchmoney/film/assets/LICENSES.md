@@ -10,3 +10,7 @@
 - `props.blend`: Poly Haven (https://polyhaven.com), CC0.
 - `surf/`: ambientCG (https://ambientcg.com), CC0.
 - `gfx/`: made for this film.
+- `cmu.npz` (struggle, standing up, leaning over somebody): CMU Graphics Lab Motion Capture Database (http://mocap.cs.cmu.edu), free
+  for any use. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from
+  NSF EIA-0196217. BVH conversion by B. Hahne.
+- `../../audio/`: voices and foley generated with ElevenLabs for this film.
