@@ -1,6 +1,7 @@
 """Final cut: rendered pieces -> colour grade, bloom, lens, grain, title and end cards, sound.
 
     python compose.py <sound.wav> <out.mp4> [--scenes s1,s4] [--allow-missing]"""
+import hashlib
 import json
 import os
 import subprocess
@@ -97,11 +98,24 @@ def do_part(args):
     lst = f"{tmp}/{scene}_{k}.txt"
     open(lst, "w").write("".join(f"file '{f}'\n" for f in files))
     out = f"{tmp}/{scene}_{k:03d}.mp4"
+    keep = os.environ.get("LM_PARTS")                   # graded parts are kept there and used again while nothing in them has changed
+    if keep:
+        os.makedirs(keep, exist_ok=True)
+        h = hashlib.sha1()
+        for f in files:
+            h.update(open(f, "rb").read())
+        h.update(open(f"{tmp}/{scene}.cube", "rb").read() + vf(scene, "").encode())
+        kept = os.path.join(keep, h.hexdigest()[:16] + ".mp4")
+        if os.path.exists(kept):
+            return kept
     run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-filter_complex", vf(scene, f"{tmp}/{scene}.cube"), "-map", "[v]",
          "-threads", "2", *ENC, out])
     c = int(subprocess.run(["ffprobe", "-v", "error", "-count_packets", "-select_streams", "v", "-show_entries", "stream=nb_read_packets", "-of",
                             "csv=p=0", out], capture_output=True, text=True).stdout.strip().strip(","))
     assert c == n, (out, c, n)
+    if keep:
+        os.replace(out, kept)
+        return kept
     return out
 
 
