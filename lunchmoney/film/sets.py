@@ -156,7 +156,11 @@ def pane(name="pane", rough=0.02):
     gl.inputs["Roughness"].default_value = rough
     tr.inputs[0].default_value = (0.93, 0.96, 0.95, 1)
     fr = nt.nodes.new("ShaderNodeFresnel")
-    fr.inputs[0].default_value = 1.45
+    ge = nt.nodes.new("ShaderNodeNewGeometry")            # seen from either side it is the same thin glass, never a mirror
+    io = nt.nodes.new("ShaderNodeMapRange")
+    io.inputs["To Min"].default_value, io.inputs["To Max"].default_value = 1.45, 1 / 1.45
+    nt.links.new(ge.outputs["Backfacing"], io.inputs[0])
+    nt.links.new(io.outputs[0], fr.inputs[0])
     lp = nt.nodes.new("ShaderNodeLightPath")
     ml = nt.nodes.new("ShaderNodeMath")
     ml.operation = "MULTIPLY"
@@ -453,7 +457,7 @@ class School:
         b.box(a, c, y0, y0 + w * 0.36, z1 - 0.52, z1 - 0.47, m["frame"])
         b.box(a - 0.01, c + 0.01, y0 + w * 0.36 - 0.05, y0 + w * 0.36 - 0.03, z0 + 0.75, z0 + 0.87, m["metal"])
         q = sorted((x_in - d * 0.16, x_in + d * 0.16))
-        b.box(q[0], q[1], y0 - 0.06, y1 + 0.06, z0 - 0.035, z0, m["sill"])
+        b.box(q[0], q[1], y0 - 0.06, y1 + 0.06, z0 - 0.035, z0 + 0.004, m["sill"])
         g = xf + d * 0.03
         quad("glass", (g, (y0 + y1) / 2, (z0 + z1) / 2), (0, w / 2, 0), (0, 0, (z1 - z0) / 2), m["pane"])
         if radiator:
@@ -465,7 +469,10 @@ class School:
                     b.cyl((xr + dx, yy + k * 0.09, 0.16), (xr + dx, yy + k * 0.09, 0.74), 0.025, m["rad"], 8)
             for z in (0.18, 0.72):
                 b.cyl((xr, yy - 0.05, z), (xr, yy + n * 0.09 - 0.04, z), 0.03, m["rad"], 8)
-            b.cyl((xr, yy + n * 0.09, 0.18), (xr, yy + n * 0.09, 3.0), 0.016, m["rad"], 8)
+            yr = y1 + 0.16                                   # the riser stands between the windows
+            for z in (0.18, 0.72):
+                b.cyl((xr, yy + n * 0.09 - 0.05, z), (xr, yr, z), 0.014, m["rad"], 8)
+            b.cyl((xr, yr, 0.0), (xr, yr, self.H), 0.016, m["rad"], 8)
         if plant:
             prop(plant, (x_in - d * 0.02 + d * 0.06, y0 + self.r.uniform(0.3, w - 0.3), z0), self.r.uniform(0, 6), 1.0 if plant.endswith("4") else 0.5)
 

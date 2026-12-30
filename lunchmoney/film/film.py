@@ -437,7 +437,31 @@ def vary(a):
             nt.links.new(mv.outputs[0], hs.inputs["Value"])
             hs.inputs["Saturation"].default_value = 0.8
             nt.links.new(src, hs.inputs["Color"])
-            nt.links.new(hs.outputs[0], b.inputs["Base Color"])
+            # bare hands and legs are painted on the same texture: whatever has the colour of skin stays as it is
+            sp = nt.nodes.new("ShaderNodeSeparateColor")
+            sp.mode = "HSV"
+            nt.links.new(src, sp.inputs[0])
+
+            def near(sock, c, e):
+                n = nt.nodes.new("ShaderNodeMath")
+                n.operation = "COMPARE"
+                n.inputs[1].default_value, n.inputs[2].default_value = c, e
+                nt.links.new(sock, n.inputs[0])
+                return n.outputs[0]
+
+            def mul(p, q):
+                n = nt.nodes.new("ShaderNodeMath")
+                n.operation = "MULTIPLY"
+                nt.links.new(p, n.inputs[0])
+                nt.links.new(q, n.inputs[1])
+                return n.outputs[0]
+            skin = mul(mul(near(sp.outputs[0], 0.052, 0.045), near(sp.outputs[1], 0.62, 0.30)), near(sp.outputs[2], 0.60, 0.52))
+            mk = nt.nodes.new("ShaderNodeMix")
+            mk.data_type = "RGBA"
+            nt.links.new(skin, mk.inputs[0])
+            nt.links.new(hs.outputs[0], mk.inputs[6])
+            nt.links.new(src, mk.inputs[7])
+            nt.links.new(mk.outputs[2], b.inputs["Base Color"])
 
 
 def phone(st, a, side="R"):
@@ -944,8 +968,8 @@ def s3(st):
     st.tables = K.tables
     T = K.TABLES
     kid = lambda ti, k, i, n, d=True, **o: seat_kid(st, K, ti, k, i, n, detail=d, **o)
-    kid1, kid2, a0, a1 = kid(0, 2, 0, "kid1"), kid(0, 0, 3, "kid2"), kid(0, 3, 2, "t0a"), kid(0, 1, 14, "t0b")
-    kid3, b1, b2 = kid(1, 3, 4, "kid3"), kid(1, 1, 5, "t1a"), kid(1, 2, 6, "t1b")
+    kid1, kid2, a0, a1 = kid(0, 2, 0, "kid1"), kid(0, 0, 3, "kid2", head="m11"), kid(0, 3, 2, "t0a"), kid(0, 1, 14, "t0b", head="b6")
+    kid3, b1, b2 = kid(1, 3, 4, "kid3"), kid(1, 1, 5, "t1a"), kid(1, 2, 6, "t1b", head="b6")
     kid4, kid5, c1, c2 = kid(2, 3, 8, "kid4", head="m01"), kid(2, 1, 11, "kid5"), kid(2, 2, 9, "t2a"), kid(2, 0, 10, "t2b")
     t0, t1, t2 = ["kid1", "kid2", "t0a", "t0b"], ["kid3", "t1a", "t1b"], ["kid4", "kid5", "t2a", "t2b"]
     front = [kid(3, k, i, f"t3{k}").name for k, i in ((0, 15), (1, 13), (2, 1), (3, 7))]
@@ -1196,7 +1220,7 @@ def s4(st):
     bob = st.cast("bob", (0.92, ly + 4.9), 0, base="idle_neutral_03")
     hoodie.prio = -1
     # the ones who watch and do nothing
-    o1 = st.extra("wall1", 1, (-1.00, ly + 2.35), 25, base="gestic_listen_nervous_01", detail=True)
+    o1 = st.extra("wall1", 1, (-1.00, ly + 2.35), 25, base="gestic_listen_nervous_01", detail=True, head="b6")
     o2 = st.extra("wall2", 6, (-0.95, ly - 1.75), 150, base="idle_neutral_04", detail=True)
     o3 = st.extra("wall3", 9, (-0.72, ly - 2.35), 160, base="gestic_listen_neutral_01", detail=True)
     al = ["wall1", "wall2", "wall3"]
@@ -1497,13 +1521,13 @@ def s5(st):
     st.set = K = S.Canteen(taken)
     st.tables = K.tables
     T = K.TABLES
-    kid = lambda ti, k, i, n=None, d=False: seat_kid(st, K, ti, k, i, n, detail=d)
+    kid = lambda ti, k, i, n=None, d=False, **o: seat_kid(st, K, ti, k, i, n, detail=d, **o)
     bell, tp, tpan = ev["bell"], ev["pay"], ev["pan"]
     c1, c2 = tpan + 1.97, tpan + 3.25                          # inside the removed pieces
     x1, x2 = ev["exit"] + 2.32, ev["exit"] + 4.30
-    kid6, kid7 = kid(3, 2, 1, "kid6", True), kid(3, 0, 15, "kid7", True)
+    kid6, kid7 = kid(3, 2, 1, "kid6", True, head="b6"), kid(3, 0, 15, "kid7", True)
     kid(3, 1, 13, "t3x", True)
-    P_ = [kid(5, k, i, f"p{k}", True) for k, i in ((0, 2), (1, 4), (2, 9), (3, 14))]
+    P_ = [kid(5, k, i, f"p{k}", True, **o) for k, i, o in ((0, 2, {}), (1, 4, {}), (2, 9, {}), (3, 14, dict(head="m11")))]
     pn = [a.name for a in P_]
     for ti, ks in real.items():
         if ti in (3, 5):
