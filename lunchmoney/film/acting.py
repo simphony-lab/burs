@@ -701,6 +701,7 @@ class Acting(M.Stage):
         name, o0, o1, df, ds, dy = RISE[var % len(RISE)]
         p0 = np.array(a.at)
         f = M.fwd(np.array(a.yaw_at))
+        back = max(back, df * a.s + 0.02)                # the take itself steps forward: never into the table
         p1 = p0 - f * back
         a.slide(t, t + 0.55, p1)
         a.lean(t - 0.1, t + 0.75, 13, 0, 0.35)

@@ -1492,7 +1492,7 @@ def s5(st):
     c, L = cu, st.plan.length
     G_ = S.Canteen.layout()
     tA, tB, tC = (G_.index(q) for q in ((2.75, 15.4), (-2.75, 18.15), (2.75, 18.15)))
-    real = {0: (0, 2), 1: (1, 2, 3), 2: (0, 1, 3), 3: (0, 1, 2), 5: (0, 1, 2, 3), tA: (0, 1, 3), tB: (0, 1, 3), tC: (0, 2)}
+    real = {0: (0, 2), 1: (1, 2, 3), 2: (0, 1, 3), 3: (0, 1, 2), 5: (0, 1, 2, 3), tA: (0, 1, 3), tB: (1, 2, 3), tC: (0, 2)}
     taken, far = seating(real, seed=5)
     st.set = K = S.Canteen(taken)
     st.tables = K.tables
@@ -1601,7 +1601,9 @@ def s5(st):
         t1, at = st.rise(a.name, t, var, ti, k, back=back)
         X, Y = T[ti]
         sg, sd = (1 if X > 0 else -1), K.SEATS[k][1]
-        row = Y + sd * 1.36
+        row = Y + sd * 1.64
+        out = 1 if K.SEATS[k][0] > 0 else -1               # round the free side of his own chair, never through it
+        xs = X + K.SEATS[k][0] + out * 0.58
         if tray:
             st.tray_walk(a, t1 + 0.05, None, [o for o in K.meals[(ti, k)] if not o.name.startswith("napkin")], h=0.16)
             t1 += 0.75
@@ -1609,7 +1611,8 @@ def s5(st):
             a.look(t - 0.1, tuple(V(a.pos0[0], Y, 0.8)))
         a.look(t1, None)
         end = [(sg * lane, row - 2.0), (sg * lane, 6.0), (sg * 0.45, 1.0), (sg * 0.4, -3.0)] if south else [(sg * lane, row + 2.0), (sg * (lane - 0.2), 30.8)]
-        te = st.go(a, t1 - 0.15, (at[0], row - sd * 0.12), (sg * (lane + 0.15), row), *end, v=v)
+        way = [(xs, at[1] + sd * 0.12), (sg * (lane + 0.10), at[1] + sd * 0.75)] if out == -sg else [(xs, at[1] + sd * 0.10), (xs - out * 0.05, row - sd * 0.10), (sg * (lane + 0.15), row)]
+        te = st.go(a, t1 - 0.15, *way, *end, v=v)
         a.move_from = t1 - 0.1
         st.movers.append(a)
         if south:
@@ -1622,7 +1625,7 @@ def s5(st):
             a = st.actors[n]
             rest(n, bell + 40)
             if ti not in (3, 5):
-                eat(st, a, 0, bell - 0.5, fork=(ti, k) in ((tB, 3), (5, 2)), item=None if (ti, k) in ((tB, 3), (5, 2)) else item(K, ti, k, "fork"))
+                eat(st, a, 0, bell - 0.5, fork=False, item=None if (ti, k) in ((tB, 3), (5, 2)) else item(K, ti, k, "fork"))
     st.wipe("p0", bell + 0.75, 1.5)
     leave(5, 0, bell + 2.75, 0, name="p0", lane=1.55)
     leave(5, 2, bell + 1.5, 2, south=False, tray=True, name="p2", v=1.05, back=0.12)
@@ -1635,17 +1638,16 @@ def s5(st):
     leave(2, 0, bell + 0.7, 1, lane=1.30, v=1.3)
     leave(2, 1, bell + 2.3, 5, lane=1.60)
     leave(tA, 0, bell + 0.95, 3, lane=1.45, v=1.25)
-    leave(tA, 1, bell + 2.9, 0, lane=1.25)
-    leave(tB, 1, bell + 1.1, 2, lane=1.75, v=1.25)
+    leave(tA, 1, bell + 2.9, 2, lane=1.25)
+    leave(tB, 2, bell + 3.2, 5, lane=1.75, v=1.25)
     leave(tB, 3, bell + 2.0, 1, south=False, tray=True, lane=1.5, v=1.0, back=0.12)
-    st.wipe(f"r{tB}_0", bell + 1.2, 1.4)
-    leave(tB, 0, bell + 3.2, 5, lane=1.55)
+    st.wipe(f"r{tB}_2", bell + 1.2, 1.4)
     leave(tC, 0, bell + 1.7, 4, lane=1.5, v=1.2)
-    leave(tC, 2, bell + 3.5, 0, lane=1.3)
-    leave(1, 1, bell + 0.8, 1, lane=1.5)
-    leave(1, 2, bell + 1.9, 3, lane=1.6)
+    leave(tC, 2, bell + 1.1, 2, lane=1.3)
+    leave(1, 1, bell + 0.8, 5, lane=1.5)
+    leave(1, 2, bell + 1.9, 2, lane=1.6)
     leave(0, 0, bell + 1.2, 4, lane=1.5)
-    leave(0, 2, bell + 2.4, 0, lane=1.5)
+    leave(0, 2, bell + 2.4, 5, lane=1.5)
     r = random.Random(4)
     for a in folk:                                            # those on their feet go as well
         if a.name[0] == "g" and abs(a.pos0[0]) < 6:
@@ -1664,7 +1666,7 @@ def s5(st):
     karim.look(bell + 0.7, "r2_0")
     karim.look(bell + 3.0, f"r{tC}_0")
     artem.look(bell + 0.9, "p2")
-    artem.look(bell + 3.2, f"r{tB}_1")
+    artem.look(bell + 4.0, f"r{tB}_2")
     st.hands(artem, bell - 0.6, c["s5_10"][1], "pocket", "pocket")
     st.hands(karim, bell - 0.4, 1e6, "jacket", "jacket")
     s("s5_08", "artem", ["artem", "karim"], nods=False, look_t=0.4)
