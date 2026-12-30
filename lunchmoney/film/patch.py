@@ -1,7 +1,7 @@
 """New lips in pieces that are rendered already: only the faces of the people who talk (data/faces_*.json, see faces.py) are rendered
 again and laid over the old frames.
 
-    python patch.py <pieces folder> <out folder> s4_00095_00125 [...]"""
+    python patch.py <pieces folder> <out folder> s4_00095_00125"""
 import json
 import os
 import subprocess
@@ -99,6 +99,7 @@ def piece(name, src, dst):
 
 if __name__ == "__main__":
     os.makedirs(sys.argv[2], exist_ok=True)
+    assert len(sys.argv) == 4, "one piece per process: a second build in the same process changes the hats"
     for x in sys.argv[3:]:
         if not os.path.exists(os.path.join(sys.argv[2], x + ".mp4")):
             piece(x, sys.argv[1], sys.argv[2])
