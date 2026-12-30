@@ -422,7 +422,7 @@ class Person:
         else:
             self.head = bm
         bm.name = f"{name}_body"
-        for o in {bm, self.head}:
+        for o in dict.fromkeys((bm, self.head)):              # a fixed order, a set of objects changes it in every run
             for m in o.modifiers:
                 if m.type == "ARMATURE":
                     m.object = self.arm
@@ -565,7 +565,7 @@ class Person:
         me.polygons.foreach_set("material_index", mi)
 
     def _strip_keys(self):
-        for o in {self.body, self.head}:
+        for o in dict.fromkeys((self.body, self.head)):
             if o.data.shape_keys:
                 for k in list(o.data.shape_keys.key_blocks)[1:]:
                     if "EyeBlink" not in k.name:
@@ -630,7 +630,7 @@ class Person:
         w = self.groups_weight(ob, {"Head"})
         co = self._co(ob)
         sl = np.array(["", *[""] * 8])
-        mats = [m.name for m in ob.data.materials]
+        mats = self._slots(ob)                                  # without ".001": otherwise the hair counts as skull and the hat grows
         hair = np.zeros(len(co), bool)
         for p in ob.data.polygons:
             if mats[p.material_index].endswith("_hair"):
@@ -671,7 +671,7 @@ class Person:
         if kill:
             co2 = self._co(ob)
             above = np.clip((co2[:, 2] - (zf + (zb - zf) * np.clip((co2[:, 1] - y0) / (y1 - y0), 0, 1))) / 0.012, 0, 1)
-            mats = [m.name for m in me.materials]
+            mats = self._slots(ob)
             hi = {i for i, n in enumerate(mats) if n.endswith("_hair")}
             if hi:
                 bm = bmesh.new()
