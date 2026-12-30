@@ -17,6 +17,7 @@ import sets as S
 FPS = 24.0
 LINES = PL.LINES
 ALIGN = json.load(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "align.json")))
+DUB = json.load(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "dub.json")))      # what is really heard
 smooth = M.smooth
 UPZ = np.array([0, 0, 1.0])
 # (clip, second when the body leaves the seat, second when it stands, forward, sideways (left +), turn)
@@ -83,7 +84,8 @@ class Acting(M.Stage):
     def say(self, lid, to=None, listen=(), gesture=0.0, clip=None, off=None, look_t=0.25, side=None, nods=True, react=(0.12, 0.45)):
         t0, t1 = self.cu[lid]
         a = self.actors[LINES[lid]["who"]]
-        a.lips.append((LINES[lid]["env"], ALIGN[lid], t0))
+        a.lips.append((DUB[lid]["env"], DUB[lid]["align"], DUB[lid]["start"]))
+        a.talk.append((LINES[lid]["env"], ALIGN[lid], t0))              # the timing the film was staged with
         if to is not None:
             a.look(t0 - look_t, to)
         if gesture:

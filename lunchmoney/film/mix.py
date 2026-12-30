@@ -22,6 +22,7 @@ SR, FPS = 48000, P.FPS
 TITLE, ENDCARD = 3.0, 3.5
 LEAD = 0.03
 LINES = P.LINES
+DUB = json.load(open(os.path.join(DATA, "dub.json")))
 VOICE = os.environ.get("LM_VOICE", "1") != "0"
 SCENE_AMB = {"s1": ("amb_yard", -15.0), "s2": ("amb_lobby", -15.5), "s3": ("amb_canteen", -14.5), "s4": ("amb_corridor", -17.0),
              "s5": ("amb_canteen", -14.0)}
@@ -186,7 +187,7 @@ def scene_mix(name):
     where = {(w, round(t, 2)): (d, r, f) for w, v in ev["lines"].items() for t, d, r, f in v}
     r = np.random.default_rng(zlib.crc32(name.encode()))
 
-    def put(x, t, pan=0.0, g=1.0, wet=1.0):
+    def put(x, t, pan=0.0, g=1.0, wet=1.0, buf=buf, send=send):
         i = int(t * SR)
         if i < 0:
             x, i = x[-i:], 0
@@ -198,9 +199,11 @@ def scene_mix(name):
         send[1, i:i + len(x)] += x * q * wet
 
     ref = 0.085                                       # level of a voice at 2 m
-    duck = np.zeros(n + 3 * SR, np.float32)
+    keep = p.kept()                                   # voices are laid on the finished cut: a jump cut never goes through a word
+    n1 = sum(b - a + 1 for a, b in keep) * SR // FPS
+    vbuf, vsend, duck = np.zeros((2, n1 + 3 * SR), np.float32), np.zeros((2, n1 + 3 * SR), np.float32), np.zeros(n1 + 3 * SR, np.float32)
     for lid, (t0, t1) in p.cues.items() if VOICE else ():
-        x = load(os.path.join(A, "lines", lid + ".flac"),
+        x = load(os.path.join(A, "lines4", lid + ".flac"),
                  "highpass=f=75,equalizer=f=260:t=q:w=1.1:g=-1.5,equalizer=f=3200:t=q:w=1.2:g=1.2,"
                  "acompressor=threshold=-22dB:ratio=2.2:attack=8:release=140:makeup=1")
         x = x * (ref / loud(x))
@@ -209,8 +212,9 @@ def scene_mix(name):
         g = float(np.clip((2.2 / d) ** 0.42, 0.72, 1.18))
         if front < 0.2:                               # the speaker is behind the camera
             x, g = band(x, None, 7000), g * 0.92
-        put(x, t0 - LEAD, side * 0.45, g, 0.8 + 0.14 * min(d, 6))
-        a, b = int(max(0, t0 - 0.12) * SR), int((t1 + 0.1) * SR)
+        q = DUB[lid]["film"]
+        put(x, q - LEAD, side * 0.45, g, 0.8 + 0.14 * min(d, 6), vbuf, vsend)
+        a, b = int(max(0, q - 0.12) * SR), int((q + DUB[lid]["duration"] + 0.1) * SR)
         duck[a:b] = 1
     # ---- footsteps from the animation
     outdoor = name == "s1"
@@ -317,10 +321,12 @@ def scene_mix(name):
         put(np.roll(x, 3 * SR), e["bell"] + 0.9, 0.45, 0.11, 1.2)
         put(hit("leaving", t0=5.0, dur=5.5), e["exit"] + 1.6, 0.3, 0.06, 1.3)
     # ---- the jump cuts: the same pieces go away as in the picture
-    keep = p.kept()
-    n = sum(b - a + 1 for a, b in keep) * SR // FPS
+    n = n1
     buf, send = splice(buf, keep), splice(send, keep)
-    duck = splice(duck[None], keep, 0.0)[0]
+    k = min(buf.shape[1], vbuf.shape[1])
+    buf[:, :k] += vbuf[:, :k]
+    send[:, :k] += vsend[:, :k]
+    duck = np.pad(duck, (0, max(0, buf.shape[1] - len(duck))))[:buf.shape[1]]
     # ---- room
     out = buf.copy()
     if ROOM[name]:

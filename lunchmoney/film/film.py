@@ -257,7 +257,7 @@ class Film(A.Acting):
             if not a.main:
                 continue
             when, busy = [], []
-            for env, seq, t0 in a.lips:
+            for env, seq, t0 in a.talk:
                 d = len(env) / FPS
                 t = t0 + 0.12
                 while t < t0 + d:

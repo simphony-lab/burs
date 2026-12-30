@@ -43,7 +43,7 @@ def run(scene):
                 if moving[i - 2] and not moving[i] and moving[max(0, i - 9):i - 1].sum() >= 4 and not any(
                         e[0] == "step" and e[2] == name and e[3] == s and abs(e[1] - i / fps) < 0.35 for e in ev[-6:]):
                     ev.append(("step", round((i - 1) / fps, 3), name, s, *where(f[i], i), bool(a.main)))
-        for env, _, t0 in a.lips:
+        for env, _, t0 in a.talk:
             lines.setdefault(name, []).append([round(t0, 3), *where(a.eye()[int(t0 * fps)], t0 * fps)])
     acts = []
     for kind, t, who, extra in sorted(st.acts, key=lambda q: q[1]):

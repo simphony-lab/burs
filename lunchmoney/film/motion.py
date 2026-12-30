@@ -207,7 +207,7 @@ class Actor:
         self.reaches = []
         self.leans = []
         self.nods = []
-        self.lips = []
+        self.lips, self.talk = [], []
         self.exprs = []
         self.curls = []
         self.head_gain = 0.85
