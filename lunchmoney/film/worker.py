@@ -207,4 +207,5 @@ def main():
         print(f"{'ok' if ok else 'FAILED'} {name(c)} {dt / 60:.1f} min, left {len(miss) - 1}", flush=True)
 
 
-main()
+if __name__ == "__main__":
+    main()

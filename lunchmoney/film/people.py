@@ -312,6 +312,7 @@ def mesh_obj(name, verts, faces, mats, uvs=None, smooth=True):
 
 
 BIG = False      # the wrong size the hats had in some of the first pieces (the hair counted as skull); only fix.py asks for it, to recognise them
+BOTH = False
 
 
 def rings_mesh(name, rings, mats, close_top=True, solid=0.0, subsurf=1):
@@ -443,7 +444,19 @@ class Person:
             self._strip_keys()
         self.arm.scale = (scale,) * 3
         self.parts = []
-        if hat:
+        if hat and BOTH:                          # for fix.py: the same hat once more in the wrong size, hidden
+            global BIG
+            BIG, press, self.press_hair = True, self.press_hair, lambda *a, **k: None
+            hat(self)
+            BIG, self.press_hair, self.big, big_hat = False, press, self.parts, getattr(self, "hat", None)
+            self.parts = []
+            for o in self.big:
+                o.hide_render = True
+            hat(self)
+            self.small = list(self.parts)
+            if big_hat:
+                self.hat = list(self.hat) + list(big_hat)           # the animation of the hat moves both
+        elif hat:
             hat(self)
         for e in extras:
             e(self)
