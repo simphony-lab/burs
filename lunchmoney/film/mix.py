@@ -1,6 +1,7 @@
 """Sound of the film: cleaned dialogue takes + rooms + ambience + foley placed from the animation (data/events_*.json).
 
-    python mix.py <out.wav>            whole film with cards;  python mix.py <out.wav> s4   one scene"""
+    python mix.py <out.wav>            whole film with cards;  python mix.py <out.wav> s4   one scene
+    LM_VOICE=0 python mix.py <out.wav>   everything except the voices, for a new dub"""
 import json
 import math
 import os
@@ -21,6 +22,7 @@ SR, FPS = 48000, P.FPS
 TITLE, ENDCARD = 3.0, 3.5
 LEAD = 0.03
 LINES = P.LINES
+VOICE = os.environ.get("LM_VOICE", "1") != "0"
 SCENE_AMB = {"s1": ("amb_yard", -15.0), "s2": ("amb_lobby", -15.5), "s3": ("amb_canteen", -14.5), "s4": ("amb_corridor", -17.0),
              "s5": ("amb_canteen", -14.0)}
 ROOM = {"s1": None, "s2": (0.95, 0.20), "s3": (0.80, 0.17), "s4": (0.75, 0.17), "s5": (0.85, 0.18)}     # rt60, wet
@@ -197,7 +199,7 @@ def scene_mix(name):
 
     ref = 0.085                                       # level of a voice at 2 m
     duck = np.zeros(n + 3 * SR, np.float32)
-    for lid, (t0, t1) in p.cues.items():
+    for lid, (t0, t1) in p.cues.items() if VOICE else ():
         x = load(os.path.join(A, "lines", lid + ".flac"),
                  "highpass=f=75,equalizer=f=260:t=q:w=1.1:g=-1.5,equalizer=f=3200:t=q:w=1.2:g=1.2,"
                  "acompressor=threshold=-22dB:ratio=2.2:attack=8:release=140:makeup=1")
