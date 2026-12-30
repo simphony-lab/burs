@@ -976,7 +976,7 @@ def s3(st):
     kid = lambda ti, k, i, n, d=True, **o: seat_kid(st, K, ti, k, i, n, detail=d, **o)
     kid1, kid2, a0, a1 = kid(0, 2, 0, "kid1"), kid(0, 0, 3, "kid2", head="m11"), kid(0, 3, 2, "t0a"), kid(0, 1, 14, "t0b", head="b6")
     kid3, b1, b2 = kid(1, 3, 4, "kid3"), kid(1, 1, 5, "t1a"), kid(1, 2, 6, "t1b", head="b6")
-    kid4, kid5, c1, c2 = kid(2, 3, 8, "kid4", head="m01"), kid(2, 1, 11, "kid5"), kid(2, 2, 9, "t2a"), kid(2, 0, 10, "t2b")
+    kid4, kid5, c1, c2 = kid(2, 3, 8, "kid4", head="m11"), kid(2, 1, 11, "kid5"), kid(2, 2, 9, "t2a"), kid(2, 0, 10, "t2b")
     t0, t1, t2 = ["kid1", "kid2", "t0a", "t0b"], ["kid3", "t1a", "t1b"], ["kid4", "kid5", "t2a", "t2b"]
     front = [kid(3, k, i, f"t3{k}").name for k, i in ((0, 15), (1, 13), (2, 1), (3, 7))]
     side = [kid(4, k, i, f"t4{k}", False).name for k, i in ((1, 12), (2, 8), (3, 9))] + [kid(5, k, i, f"t5{k}", False).name for k, i in ((0, 2), (1, 4), (3, 14))]
