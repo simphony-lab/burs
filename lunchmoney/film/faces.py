@@ -1,5 +1,6 @@
 """Where the faces of the people who talk are in the picture: data/faces_<scene>.json = {frame: [[x0, y0, x1, y1], ...]} in parts of the
 frame (y from the top). Used by patch.py after a new dub: only these places have to be rendered again.
+data/hats_<scene>.json = {frame: {name: box}}: every hat that is not tiny in the picture.
 
     python faces.py s1 [s2 ...]"""
 import json
@@ -62,8 +63,37 @@ def run(scene):
                 k += 1
             lines.append((round(t0, 2), name, k))
     json.dump(out, open(os.path.join(os.path.dirname(HERE), "data", f"faces_{scene}.json"), "w"))
-    ar = [sum((b[2] - b[0]) * (b[3] - b[1]) for b in v) for v in out.values()]
-    print("FACES", scene, len(out), "of", len(shown), "frames, area %.3f" % float(np.mean(ar)), sorted(lines), flush=True)
+    hats = {}
+    C = np.array([(x, y, z) for x in (-0.14, 0.14) for y in (-0.19, 0.17) for z in (-0.03, 0.19)])       # visor, back of the head, rim, top of the hat, from the eyes
+    who = []
+    for name, a in st.actors.items():
+        if not any(o.name.split(".")[0].endswith(("_cap", "_hatbase", "_beanie")) for o in a.p.parts):
+            continue
+        eye, k, gone = a.eye(), 0, getattr(a, "gone", None)
+        for f in sorted(shown):
+            i = f - 1
+            if gone is not None and i / FPS > gone:
+                continue
+            c = st.shot_of(i / FPS)
+            if c.sid not in cams:
+                cams[c.sid] = c.solve(n)
+            pos, q, lens, _ = cams[c.sid]
+            pts = eye[i] + M.qrot(np.repeat(a.W["Head"][i:i + 1], 8, 0), C @ a.rest["Head"]) * a.s
+            v = M.qrot(np.repeat((q[i] * np.array([1, -1, -1, -1]))[None], 8, 0), pts - pos[i])
+            z = -v[:, 2]
+            if z.max() < 0.1 or 1280 * lens[i] / 36 / max(z.mean(), 0.1) < 100:
+                continue
+            z = np.maximum(z, 0.06)
+            x, y = 0.5 + v[:, 0] * lens[i] / 36 / z, 0.5 - v[:, 1] * lens[i] / 36 / z * ASP
+            mx = 0.13 * (x.max() - x.min()) + 3 / 1280
+            b = [x.min() - mx, y.min() - mx * ASP, x.max() + mx, y.max() + mx * ASP]
+            if b[2] < 0.004 or b[0] > 0.996 or b[3] < 0.004 or b[1] > 0.996:
+                continue
+            hats.setdefault(f, {})[name] = [round(float(np.clip(w, 0, 1)), 4) for w in b]
+            k += 1
+        who.append((name, k))
+    json.dump(hats, open(os.path.join(os.path.dirname(HERE), "data", f"hats_{scene}.json"), "w"))
+    print("HATS", scene, len(hats), "frames, area %.3f" % float(np.mean([sum((b[2] - b[0]) * (b[3] - b[1]) for b in v.values()) for v in hats.values()])), who, flush=True)
 
 
 for s in sys.argv[1:]:

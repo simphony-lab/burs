@@ -311,6 +311,9 @@ def mesh_obj(name, verts, faces, mats, uvs=None, smooth=True):
     return ob
 
 
+BIG = False      # the wrong size the hats had in some of the first pieces (the hair counted as skull); only fix.py asks for it, to recognise them
+
+
 def rings_mesh(name, rings, mats, close_top=True, solid=0.0, subsurf=1):
     segs = len(rings[0])
     verts, uvs, faces = [], [], []
@@ -633,7 +636,7 @@ class Person:
         mats = self._slots(ob)                                  # without ".001": otherwise the hair counts as skull and the hat grows
         hair = np.zeros(len(co), bool)
         for p in ob.data.polygons:
-            if mats[p.material_index].endswith("_hair"):
+            if mats[p.material_index].endswith("_hair") and not BIG:
                 hair[list(p.vertices)] = True
         P = co[(w > 0.5) & ~hair]
         ey = self.arm.data.bones["LEye"].head_local
@@ -673,7 +676,7 @@ class Person:
             above = np.clip((co2[:, 2] - (zf + (zb - zf) * np.clip((co2[:, 1] - y0) / (y1 - y0), 0, 1))) / 0.012, 0, 1)
             mats = self._slots(ob)
             hi = {i for i, n in enumerate(mats) if n.endswith("_hair")}
-            if hi:
+            if hi and not BIG:
                 bm = bmesh.new()
                 bm.from_mesh(me)
                 bm.verts.ensure_lookup_table()

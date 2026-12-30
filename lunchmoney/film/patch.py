@@ -51,6 +51,11 @@ def decode(p):
     return np.frombuffer(raw, np.uint8).reshape(-1, H, W, 3).copy()
 
 
+def encode(im, p):
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", "24", "-i", "-", "-vf", "scale=out_color_matrix=bt601:out_range=tv:" + FL + ",setparams=range=tv:color_primaries=bt709:color_trc=iec61966-2-1", "-c:v", "libx264", "-preset", "slow",
+                    "-crf", "12", "-pix_fmt", "yuv420p", "-g", "24", p], input=im.tobytes(), check=True)
+
+
 def piece(name, src, dst):
     t = time.time()
     sc_, a, b = name.split("_")
@@ -85,8 +90,7 @@ def piece(name, src, dst):
             im[f - a, q[1]:q[3], q[0]:q[2]] = np.clip(o * (1 - w) + n * w + 0.5, 0, 255).astype(np.uint8)
     os.remove(tmp)
     out = os.path.join(dst, name + ".mp4")
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", "24", "-i", "-", "-vf", "scale=out_color_matrix=bt601:out_range=tv:" + FL + ",setparams=range=tv:color_primaries=bt709:color_trc=iec61966-2-1", "-c:v", "libx264", "-preset", "slow",
-                    "-crf", "12", "-pix_fmt", "yuv420p", "-g", "24", out + ".tmp.mp4"], input=im.tobytes(), check=True)
+    encode(im, out + ".tmp.mp4")
     now, mask = decode(out + ".tmp.mp4"), np.ones((len(im), H, W), bool)          # outside the faces nothing may have changed
     for f in todo:
         for q in boxes(D[str(f)]):
