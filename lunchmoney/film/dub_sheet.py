@@ -22,7 +22,7 @@ def tc(t):
 
 
 def main():
-    texts = json.load(open(os.path.join(os.path.dirname(HERE), "data", "texts.json")))
+    texts = json.load(open(os.path.join(os.path.dirname(HERE), "data", "texts4.json")))
     pos, rows = TITLE, []
     for k, s in enumerate(P.ORDER, 1):
         p = P.SCENES[s]()
