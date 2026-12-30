@@ -26,6 +26,8 @@ LINES = PL.LINES
 
 # ============================================================================ camera
 
+LITE = os.environ.get("LITE") == "1"          # checks of the main action without the crowd
+
 class Cam:
     """Reportage camera on somebody's shoulder. Key: (t, pos, target, lens); pos / target are points, or (actor, (dx, dy, dz))
     = follow the head of an actor. Between keys the operator walks; `walk` = strength of his steps."""
@@ -109,6 +111,7 @@ class Film(A.Acting):
         self.scene = scene
         self.cu, self.ev = self.plan.cues, self.plan.ev
         self.cams, self.acts, self.light_keys, self.smokes = [], [], [], []
+        self.gives = []
         self.r = random.Random(P.seed_of(scene))
         self.movers = []
         self.crowds = []
@@ -855,6 +858,8 @@ def kid_hand(K, ti, k):
 
 def standing_life(st, K, busy_aisle=()):
     """Queue at the counter, groups by the windows and pillars, pupils with trays: people who are on their feet."""
+    if LITE:
+        return
     out = []
     L = K.L
     for k in range(10):                                   # queue along the rails
@@ -889,6 +894,8 @@ def standing_life(st, K, busy_aisle=()):
 
 
 def tray_walker(st, name, i, pts, t0, v=1.05, seed=3, **kw):
+    if LITE:
+        return
     a = st.extra(name, i, pts[0], M.yaw_of(np.subtract(pts[1], pts[0])), **kw)
     st.go(a, t0, *pts[1:], v=v)
     f = M.fwd(np.array(a.yaw0))
@@ -907,6 +914,8 @@ def seating(real, share=0.62, seed=3):
 
 def fill(st, K, far, n=14, seed=3):
     """Everybody else in the canteen: a dozen animated pupils shown many times, far from the action."""
+    if LITE:
+        return
     st.crowds.append(Crowd(st, [K.seat(ti, k) for ti, k in sorted(far)], n=n, seed=seed))
 
 

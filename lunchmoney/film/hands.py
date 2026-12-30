@@ -115,6 +115,22 @@ class Hand:
             ax = M.norm(fing[1][0][3] - fing[1][0][2] + fing[2][0][3] - fing[2][0][2])
             ax = M.norm(ax - (ax @ n) * n)
             spot = (c + n * gap / 2, ax, n, float(np.linalg.norm(p - c - n * gap)))
+        elif name in ("key", "keyfan"):         # the way people hand a note over: a loose fist, the thumb on top, the note goes forward
+            gap = 0.0014 if name == "key" else 0.0022
+            best = None
+            for k in np.arange(0.80, 1.16, 0.04):
+                for f, b in zip(range(1, 5), ((60, 74, 36), (66, 80, 40), (70, 84, 42), (72, 86, 44))):
+                    fing[f] = self.bend(f, *[q * k for q in b])
+                for u in (0.15, 0.40, 0.65):
+                    J = fing[1][0]
+                    c = J[1] + (J[2] - J[1]) * u + self.sd * 0.0095
+                    P, R, p, tn = self.thumb_to(c + self.sd * gap, self.sd)
+                    e = float(np.linalg.norm(p - c - self.sd * gap)) + 0.003 * (1 + float(tn @ self.sd))
+                    if best is None or e < best[0]:
+                        best = (e, k, u, dict(fing), c, P, R, p)
+            e, k, u, fing, c, P, R, p = best
+            fing[0] = (P, R)
+            spot = (c + self.sd * gap / 2, self.fd, self.sd, float(np.linalg.norm(p - c - self.sd * gap)))
         elif name == "open":                    # palm up, waiting
             for f, b in zip(range(1, 5), ((-8, -4, -2), (-7, -4, -2), (-5, -2, 0), (-2, 0, 0))):
                 fing[f] = self.bend(f, *b, spread=(4, 1, -2, -6)[f - 1] * (1 if (np.cross(self.fd, self.sd) @ self.pn) > 0 else -1))

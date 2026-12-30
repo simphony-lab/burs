@@ -107,6 +107,8 @@ def preview(scene, out, per=2):
     st.solve()
     n = st.n
     print("solved", round(time.time() - t, 1), flush=True)
+    for k_, v_ in getattr(st, "sides_", {}).items():
+        print("SIDE", k_, *v_, flush=True)
     for a in st.actors.values():
         for m_ in a.miss:
             print("MISS", a.name, *m_, flush=True)
@@ -114,6 +116,10 @@ def preview(scene, out, per=2):
     ts = []
     if times:
         ts = [float(x) for x in times.split(",")]
+    elif os.environ.get("GIVES"):             # every handover close up from the side, six moments each
+        gives = st.gives if os.environ["GIVES"] == "all" else [g for g in st.gives if g[0] in os.environ["GIVES"].split(",")]
+        ts = [t_ for g in gives for t_ in g[4]]
+        os.environ["COLS"] = "6"
     elif win:
         a, b, k = win.split(",")
         ts = [float(x) for x in np.linspace(float(a), float(b), int(k))]
@@ -157,6 +163,30 @@ def preview(scene, out, per=2):
             co.data.lens, co.data.dof.use_dof = v[6], False
         st.extras(i + 1, i + 1, np.arange(i - 1, i + 4))
         sc.frame_set(i + 1)
+        if os.environ.get("GIVES"):
+            from mathutils import Vector
+            kid, ks, coll, cs, tg = gives[len(ims) // 6]
+            k_, c_ = st.actors[kid], st.actors[coll]
+            i2 = int(round(tg[1] * 24))
+            a_, b_ = Vector(k_.P[f"{ks} Hand"][i2]), Vector(c_.P[f"{cs} Hand"][i2])
+            ax = (Vector(c_.P[f"{cs} UpperArm"][i2]) - Vector(k_.P[f"{ks} UpperArm"][i2])) * Vector((1, 1, 0))
+            nn = Vector((-ax.y, ax.x, 0)).normalized()
+            who = k_ if len(ims) % 6 in (0, 1, 2) else c_
+            tgt = (a_ + b_) / 2 if len(ims) % 6 in (1, 2) else Vector(who.P[f"{ks if who is k_ else cs} Finger1"][i])
+            if len(ims) % 6 == 3:
+                tgt = Vector(c_.P[f"{cs} Finger1"][i])
+            best = None
+            dg = bpy.context.evaluated_depsgraph_get()
+            for sg_ in (1, -1):
+                for up in (0.35, 0.8, 1.4):
+                    d = (nn * sg_ + Vector((0, 0, up))).normalized()
+                    hit, loc, *_ = sc.ray_cast(dg, tgt + d * 0.95, -d)
+                    vis_ = (0.95 - (loc - (tgt + d * 0.95)).length) if hit else 0.0
+                    if best is None or vis_ < best[0] - 0.02:
+                        best = (vis_, d)
+            co.location = tgt + best[1] * 0.80
+            co.rotation_quaternion = (tgt - co.location).to_track_quat("-Z", "Y")
+            co.data.lens, co.data.dof.use_dof = 46, False
         p = f"{os.path.abspath(out)}.{os.getpid()}.png"
         sc.render.filepath = p
         bpy.ops.render.render(write_still=True)

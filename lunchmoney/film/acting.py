@@ -215,35 +215,56 @@ class Acting(M.Stage):
         TZ = 0.735
         self.acts.append(("dig", A, kid, dig))
         self.acts.append(("money", E + 0.05, kid, what))
+        self.gives.append((kid, ks, coll, cs, (C + 0.15, E - 0.12, E + 0.12, G + 0.05, G + 0.55, c3 + 0.05)))
         self.acts.append(("stash", c4 - 0.15, coll, what))
         coin = what == "coins"
-        hold = "pinch" if what in ("note", "coins") else "fan"
+        hold = "key" if what in ("note", "coins") else "keyfan"
+        span = (NOTE - 2 * HELD)
         cache = {}
 
         def meet():
+            """The far end of the note (or the palm under the coins): where both arms are comfortably bent, in front of both.
+            Returns the point and the two directions, shoulder -> point."""
             if self.solve_id not in cache:
                 a, b = self.sh(k, ks), self.sh(c, cs)
-                m = a * 0.52 + b * 0.48
-                m = m + (self.dirs(k, (0, 1, 0)) * 0.10)
-                m[:, 2] = z if z is not None else np.minimum(a[:, 2] - 0.02, 1.13)
-                for s_, act, kk in ((a, k, 0.88), (b, c, 0.88)):       # both must reach it
-                    L = (np.linalg.norm(act.off["L Forearm"]) + np.linalg.norm(act.off["L Hand"])) * act.s * kk + 0.13
-                    d = m - s_
-                    r = np.linalg.norm(d, axis=1, keepdims=True)
-                    m = np.where(r > L, s_ + d / r * L, m)
-                cache[self.solve_id] = m
+                h = z if z is not None else np.minimum(a[:, 2] + (0.04 if seated else -0.22), 1.13)
+                ra, rb = ((0.44 if coin else 0.455 + span) * k.s, 0.43 * c.s)
+                ab = (b - a)[:, :2]
+                d = np.linalg.norm(ab, axis=1)
+                e = ab / d[:, None]
+                far = d >= ra + rb
+                x = np.where(far, d * ra / (ra + rb), (d ** 2 + ra ** 2 - rb ** 2) / (2 * np.maximum(d, 1e-6)))
+                y = np.where(far, 0.0, np.sqrt(np.maximum(ra ** 2 - x ** 2, 0)))
+                nrm = np.stack([-e[:, 1], e[:, 0]], 1)
+                w = slice(int((E - 0.5) * FPS), int((G + 0.1) * FPS))
+                score = [np.mean([((M.fwd(q.yaw) * (e * x[:, None] + nrm * (y * sg_)[:, None] + a[:, :2] - o[:, :2])).sum(1))[w].mean() for q, o in ((k, a), (c, b))]) for sg_ in (1, -1)]
+                # somebody sitting between them: pass it where his body is not
+                for i, sg_ in enumerate((1, -1)):
+                    q2 = np.concatenate([a[:, :2] + e * x[:, None] + nrm * (y * sg_)[:, None], np.broadcast_to(np.asarray(h, np.float64).reshape(-1, 1), (self.n, 1))], 1)[w]
+                    for o in self.actors.values():
+                        if o is k or o is c or np.hypot(*(np.asarray(o.pos0) - np.asarray(k.pos0))) > 1.6:
+                            continue
+                        for bn, rr in (("Head", 0.24), ("Spine2", 0.30), ("Spine", 0.28)):
+                            c0 = o.PG[bn][w]
+                            for s0, s1 in ((a[w], q2), (b[w], q2)):
+                                u = np.clip(((c0 - s0) * (s1 - s0)).sum(1) / ((s1 - s0) ** 2).sum(1), 0, 1)[:, None]
+                                score[i] -= 6 * float(np.maximum(0, rr - np.linalg.norm(s0 + (s1 - s0) * u - c0, axis=1)).mean())
+                sg_ = 1 if score[0] >= score[1] else -1
+                if self.solve_id >= 0:
+                    self.sides_ = getattr(self, "sides_", {})
+                    self.sides_[kid] = (coll, [round(float(q), 2) for q in score])
+                p = a[:, :2] + e * x[:, None] + nrm * (y * sg_)[:, None]
+                S = np.concatenate([p, np.broadcast_to(np.asarray(h, np.float64).reshape(-1, 1), (self.n, 1))], 1)
+                fk, fc = M.norm((S - a) * V(1, 1, 0)), M.norm((S - b) * V(1, 1, 0))
+                cache[self.solve_id] = (S, fk, fc)
             return cache[self.solve_id]
-
-        def aim():
-            d = self.sh(c, cs) - self.sh(k, ks)
-            return M.norm(d * V(1, 1, 0.12))
         up = rows(V(0, 0, 1.0), self.n)
-        # directions of both hands at the moment the money changes hands
-        kf = lambda: aim()
-        kp = lambda: M.norm(up * 0.9 + self.dirs(k, (-0.45 * sg, 0, 0))) if not coin else -up + self.dirs(k, (-0.15 * sg, 0, 0))
-        cf = lambda: M.norm(-aim() + UPZ * 0.05)
-        cp = lambda: M.norm(up + self.dirs(c, (0.10 * cg, 0, 0)))
-        half = (NOTE - 2 * HELD) / 2
+        # directions of both hands at the moment the money changes hands: thumbs on top, or a fist over an open palm
+        medial = lambda q, sd: np.cross(up, q) * (1.0 if sd == "R" else -1.0)
+        kf = lambda: meet()[1]
+        kp = lambda: medial(meet()[1], ks) if not coin else -up
+        cf = lambda: meet()[2]
+        cp = lambda: medial(meet()[2], cs) if not coin else up
 
         def kpath(_):
             pk = self.loc(k, (pocket[0] * sg, pocket[1], pocket[2]))
@@ -257,10 +278,10 @@ class Acting(M.Stage):
             if seated:
                 ch[:, 2] = np.maximum(ch[:, 2], TZ + 0.16)
             if coin:
-                m = k.hand(ks).wrist("fist", meet() + UPZ * 0.075, kf(), kp())
+                m = k.hand(ks).wrist("fist", meet()[0] + UPZ * 0.070, kf(), kp())
             else:
-                m = k.hand(ks).wrist(hold, meet() - aim() * half * k.s, kf(), kp())
-            off_ = m - aim() * 0.05 + UPZ * 0.03
+                m = k.hand(ks).wrist(hold, meet()[0] - kf() * span, kf(), kp())
+            off_ = m - kf() * 0.06 + UPZ * 0.02
             return self.path([(t, way if not seated else ch), (t + 0.30, way), (A, pk), (B, pk), (B + 0.28, way), (C, ch), (D, ch + UPZ * 0.01), (E, m), (G, m), (G + 0.22, off_),
                               (G + 0.45, m * 0.5 + ch * 0.5), (H, ch - UPZ * 0.04)])
 
@@ -269,12 +290,12 @@ class Acting(M.Stage):
             return self.path([(t + 0.1, dn), (B + 0.05, dn), (C - 0.05, inn), (D, inn), (E - 0.12, kf()), (G + 0.15, kf()), (H, inn)])
 
         def kpalm(_):
-            side, u2 = self.dirs(k, (-1.0 * sg, 0.1, 0.0)), self.dirs(k, (-0.35 * sg, -0.35, 1.0))
+            side, u2 = self.dirs(k, (-1.0 * sg, 0.1, 0.0)), self.dirs(k, (-0.35 * sg, -0.35, 1.0) if coin else (-0.80 * sg, -0.55, -0.35))
             return self.path([(t, side), (B + 0.1, side), (C, u2), (D, u2), (E - 0.14, kp()), (G + 0.15, kp()), (H, side)])
 
         def cpath(_):
-            m = c.hand(cs).wrist("palm", meet(), cf(), cp()) if coin else c.hand(cs).wrist(hold, meet() + aim() * half * k.s, cf(), cp())
-            pre = m + aim() * 0.06 - UPZ * 0.035
+            m = c.hand(cs).wrist("palm" if coin else hold, meet()[0], cf(), cp())
+            pre = m - cf() * 0.07 - UPZ * 0.03
             ch = self.sh(c, cs) + self.dirs(c, (-0.42 * cg, 1.0, -0.62)) * 0.37
             pk = self.loc(c, (0.185 * cg, 0.06, 0.05))
             way = self.loc(c, (0.27 * cg, 0.08, 0.16))
@@ -286,7 +307,7 @@ class Acting(M.Stage):
             return self.path([(D - wait, cf()), (G + 0.10, cf()), (G + 0.75, inn), (c3, inn), (c3 + 0.4, dn), (c5, dn)])
 
         def cpalm(_):
-            u2, side = self.dirs(c, (-0.30 * cg, -0.35, 1.0)), self.dirs(c, (-1.0 * cg, 0.1, 0.0))
+            u2, side = self.dirs(c, (-0.30 * cg, -0.35, 1.0) if coin else (-0.80 * cg, -0.55, -0.35)), self.dirs(c, (-1.0 * cg, 0.1, 0.0))
             return self.path([(D - wait, cp()), (G + 0.05, cp()), (G + 0.75, u2), (c3, u2), (c3 + 0.4, side), (c5, side)])
         k.reach(ks, t, H + 0.45, kpath, palm=kpalm, fingers=kfing, curl=0.35, fade=(0.45, 0.5), elbow=(0.55, -0.55, -0.6))
         c.reach(cs, D - wait - 0.45, c5 + 0.35, cpath, palm=cpalm, fingers=cfing, curl=0.10, fade=(0.5, 0.45), elbow=(0.5, -0.5, -0.7))
@@ -315,10 +336,24 @@ class Acting(M.Stage):
         else:
             k.pose(ks, B - 0.30, TK + 0.22, hold)
             k.pose(ks, TK, H + 0.1, "open", 0.20)
-            c.pose(cs, D - wait - 0.35, TK + 0.05, "open", 0.25)
-            c.pose(cs, E - 0.02, c5 - 0.1, hold, 0.20)
-            ob = money(f"m_{kid}", 1 if hold == "pinch" else (3 if what == "notes" else 2), r)
-            self.hold_in(ob, [(B - 0.04, k, ks), (TK + 0.05, c, cs, NOTE - 2 * HELD)], c4 - 0.05, hold)
+            c.pose(cs, D - wait - 0.35, E + 0.05, "open", 0.25)
+            c.pose(cs, E - 0.12, c5 - 0.1, hold, 0.22)
+            ob = money(f"m_{kid}", 1 if hold == "key" else (3 if what == "notes" else 2), r)
+
+
+            def fn(ix):
+                """In the giver's fingers, then in the taker's: he keeps it at the very angle at which he took it."""
+                tt = self.t
+                l1, q1 = self.in_hand(k, ks, hold)
+                l2, q2 = self.in_hand(c, cs, hold)
+                i = min(self.n - 1, int(round(TK * FPS)))
+                x = M.qrot(M.qinv(q2[i:i + 1]), M.qrot(q1[i:i + 1], np.array([[1.0, 0, 0]])))[0]
+                ang = math.atan2(x[1], x[0])
+                q2 = M.qmul(q2, rows(M.qaxis((0, 0, 1), np.array(ang)), self.n))
+                l2 = l2 - M.qrot(q2, rows(V(span, 0, 0), self.n))
+                w = smooth((tt - TK + 0.06) / 0.12)
+                return (l1 * (1 - w[:, None]) + l2 * w[:, None])[ix], M.nlerp(q1, q2, w)[ix].copy(), ((tt >= B - 0.04) & (tt < c4 - 0.05))[ix]
+            self.props.append((ob, fn))
         # both look at what happens, not through it
         k.look(t + 0.05, (kid, f"{ks} Hand"))
         k.look(D - 0.10, coll)
